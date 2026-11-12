@@ -739,8 +739,8 @@ refresh HANDOFF.md in the same pass so the archive carries a briefing that
 matches its content.
 
 **Version control (2026-11-12):** the tree is now a git repository (initial
-commit `72706dd`, tagged `v0.8.6`; `backups/`, `premiereproject/`,
-`com.effectsfinder/hotkey/`, `.zcode/`, `.zwork/`, `promo/export/` are
+commit `2bb0c67`, tagged `v0.8.6`; `backups/`, `premiereproject/`,
+`com.effectsfinder/hotkey/`, `.zcode/`, `.zwork/`, `promo/` are
 gitignored — see `.gitignore`). Zip backups are superseded by commits; tag
 `vX.Y.Z` on the bump commit instead of making a zip.
 
