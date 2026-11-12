@@ -1,8 +1,8 @@
 # EffectsFinder — handoff: the command scripts (current state)
 
-> **Version 0.8.6 (2026-11-12).** No command-script changes; the bump is the
-> plugin-side hotkey reliability fixes (see docs/HANDOFF.md, Version 0.8.6
-> entry) plus the version renumber across the tree.
+> **Version 0.8.6 (2026-11-12).** No command-script changes; see
+> docs/HANDOFF.md, the 0.8.6 entry (plugin-side hotkey reliability fixes
+> and the version renumber across the tree).
 > **Version 0.8.5 (working tree).** Split from the single-file handoff on
 > 2026-11-12: this file briefs the **command scripts**
 > (`com.effectsfinder/commands/*.jsx`), their live-probed Premiere recipes,
@@ -14,10 +14,11 @@
 > preserved: §2.6 (the command-script half), §2.8–2.12 and §2.14–2.15 live
 > here; §1–§7, §8–§9 and §2.13 live in HANDOFF.md. A bare § reference may
 > point into either file.
-> 2026-11-12 (no bump): the **commands-pack installer** landed (§2.15) —
+> 2026-11-12: the **commands-pack installer** landed (§2.15) —
 > `dist/EffectsFinder-Commands.exe` built by
 > `scripts/build-commands-installer.ps1` from `scripts/CommandsInstaller.cs`
-> (+ PerMonitorV2 manifest); PI-Desktop dark GUI with expandable two-line
+> (+ PerMonitorV2 manifest); dark GUI (the plugin's own theme since
+> 2026-11-12, before that PI-Desktop) with expandable two-line
 > rows, 7+13+7 chevron strip, app icon, no version anywhere (UI, CLI or the
 > exe filename), English-only UI; installs/updates/removes the command pack
 > over an installed plugin without touching the extension folder. Smart
@@ -26,7 +27,7 @@
 > `%APPDATA%\EffectsFinder\commands` via the installer CLI; installer
 > payload rebuilt (old desc verified absent from the exe bytes, new
 > present).
-> 2026-11-09 (no bump, three batches): the live-probed `Close Gaps` (§2.11)
+> 2026-11-09 (three batches): the live-probed `Close Gaps` (§2.11)
 > and `Remove Effects` (§2.12) commands — both deployed to the installed
 > extension and verified net-zero through the bridge; `Remove Transitions`
 > (§2.10) — it implements the command once deferred as `Clear`; and the
@@ -41,7 +42,7 @@
 > logged in HANDOFF.md §2.13. The leancoderkavy field reports and the
 > command backlog (Unnest, Slip/Slide, Speed/Reverse) live in §7 of
 > `docs/PREMIERE-API-NOTES.md` and §C below.
-> 2026-11-08 fix (no bump): imported MOGRT items classify via their
+> 2026-11-08 fix: imported MOGRT items classify via their
 > `.aegraphic` media path (`isMGT` is absent on Premiere 26.2.2); in Auto
 > Bins the "Motion Graphics Template Media" folder sorts like any other
 > folder and is never deleted (inbox deletion is Smart Bins-only); Smart
@@ -54,7 +55,7 @@
 > touch the selection.
 > Language: command status messages are English (HANDOFF.md §2.3); the
 > Russian keyword literals inside Smart Bins/Auto Bins are data, not UI.
-> 2026-11-12 (no bump): **Smart Bins self-healing removed** (user rule —
+> 2026-11-12: **Smart Bins self-healing removed** (user rule —
 > "после сортировки в папки скрипта файлы внутри этих папок не должны
 > пересортировываться"): `orgReFileCategoryBins`/`orgReFileSubBins` deleted;
 > only items outside the script's bins (project root + the three inboxes)
@@ -256,7 +257,7 @@ removal API always existed as the undocumented
 docs still have no TrackTransition class — the collection itself remains
 undocumented).
 
-### 2.8 MOGRT detection fix (no version bump, 2026-11-08)
+### 2.8 MOGRT detection fix (2026-11-08)
 
 * Bug: imported `.mogrt` items landed in **Other** (Auto Bins) / "9. Other"
   (Smart Bins). Premiere strips the `.mogrt` extension from the project item
@@ -293,7 +294,7 @@ undocumented).
   re-runs the command from the UI themselves. Deployed via `install.ps1`
   (commands are re-read at call time — no Premiere restart needed).
 
-### 2.9 Smart Nest command (no version bump, 2026-11-08)
+### 2.9 Smart Nest command (2026-11-08)
 
 * New built-in command `commands/Smart Nest.jsx` (UTF-8 with BOM, ES3):
   every selected timeline clip becomes its own nested sequence, named after
@@ -401,7 +402,7 @@ undocumented).
   (five test nests in `Smart Nest`, trimmed nest stumps at 10.68–20, wav
   fillers on A1/A2) — same Ctrl+Z rollback.
 
-### 2.10 Remove Transitions command (no version bump, 2026-11-09)
+### 2.10 Remove Transitions command (2026-11-09)
 
 * New built-in command `commands/Remove Transitions.jsx` (UTF-8 with BOM,
   ES3): on every track that has at least one selected clip, every video or
@@ -459,7 +460,7 @@ undocumented).
   `Remove Transitions.jsx` (see the §4 snapshot line). No mock test suite
   yet (§8 open item).
 
-### 2.11 Close Gaps command (no version bump, 2026-11-09)
+### 2.11 Close Gaps command (2026-11-09)
 
 * New built-in command `commands/Close Gaps.jsx` (UTF-8 with BOM, ES3): on
   every unlocked track (video or audio) that has at least one selected clip,
@@ -490,7 +491,7 @@ undocumented).
 * Known limits: one undo step per moved clip; transitions at the moved
   boundaries are not adjusted (run Remove Transitions if needed).
 
-### 2.12 Remove Effects command (no version bump, 2026-11-09)
+### 2.12 Remove Effects command (2026-11-09)
 
 * New built-in command `commands/Remove Effects.jsx` (UTF-8 with BOM, ES3):
   for every selected clip on the timeline (video and audio) all injected
@@ -538,7 +539,7 @@ undocumented).
   syntax check catches (§2.6 hotfix 2 again, this time in a throwaway
   probe).
 
-### 2.14 Unnest command (no version bump, 2026-11-09)
+### 2.14 Unnest command (2026-11-09)
 
 * New built-in command `commands/Unnest.jsx` (UTF-8 with BOM, ES3) — the
   inverse of Smart Nest (§2.9): for every selected nested-sequence clip the
@@ -627,12 +628,12 @@ undocumented).
   primitives and the mock covers them, but a live audio-nest e2e is still
   pending, §8).
 
-### 2.15 Commands-pack installer exe (no version bump, 2026-11-11)
+### 2.15 Commands-pack installer exe (2026-11-11)
 
 * New distribution artifact `dist/EffectsFinder-Commands.exe` — a
   standalone installer of **only the commands** over an already-installed
   plugin (user request 2026-11-11: update commands without reinstalling the
-  plugin). No plugin files change, hence no bump.
+  plugin). No plugin files change.
 * Build: `powershell -ExecutionPolicy Bypass -File scripts\build-commands-installer.ps1`
   — reads `ExtensionBundleVersion` from the manifest, embeds every
   `com.effectsfinder/commands/*.jsx` byte-exact (BOM included, base64) into a
@@ -662,21 +663,32 @@ undocumented).
   backup dir); modified file → updated with the old content in the backup;
   uninstall keeps foreign `My Command.jsx`; `commands` replaced by a file →
   exit 1; GUI launches with the correct window title.
-* **GUI redesigned to the PI-Desktop design system** (user request 2026-11-11,
-  github.com/vastsa/PI-Desktop `docs/spec/04-ux/07-ui-design-system.md`, dark
-  theme only): tokens in the `Ds` class — surfaces #181818/#212121/#282828/
-  #0D0D0D, text #FFFFFF/#B3B3B3/#5D5D5D, ink accent white (no brand color),
-  borders pre-blended #2C2C2C/#242424 (alpha over #181818 — GDI+ gets no
-  per-pixel alpha), status #22C55E/#F59E0B/#EF4444. All stock WinForms controls
+* **GUI redesigned to the plugin's own theme** (user request 2026-11-11
+  PI-Desktop, then 2026-11-12 re-targeted to the plugin's `css\style.css` —
+  one dark field, no brand color except Premiere accent): tokens in the `Ds`
+  class — field #191919, text #B4B4B4/#8A8A8A/--faint #6A6A6A, icons
+  #A9A9A9/#CFCFCF, row hover #333335, Premiere accent #005cc8 (only the
+  primary button and the checked box; hover/press #1668D1/#004EA6),
+  separators #2E2E31/#2B2B2E/#333333, shell border
+  #303030, status #3FB950/#D9B25C/#F14C4C. All stock WinForms controls
   replaced: 46px `TitleBar` (drag via WM_NCLBUTTONDOWN, 28px round close),
-  `DsButton` (primary 32px accent / secondary tile / ghost 28px, radius 10,
-  hover/press/focus-ring), `DsCheckList` (tile card radius 12, 64px rows with
-  a two-line word-wrapped description, 18px r4 checkboxes, arrows+Space;
-  names shown via `CommandFile.DisplayName` — without the .jsx extension,
-  matching the plugin UI),
-  result = one status line under the list (per-file reports are CLI-only,
-  colored there). Fonts Inter→Segoe UI and JetBrains Mono→Consolas fallbacks
-  (never bundled); web 150ms hovers approximated by instant states.
+  `DsButton` (primary 32px accent "Install", white text / danger 32px red
+  "Uninstall" / ghost 28px, radius 3, hover/press only — NO focus ring:
+  the dark cutout on filled buttons and the blue ring on Close were both
+  removed, user request 2026-11-12; the two action buttons share ONE size —
+  max preferred width — Close is the ghost exception), `DsCheckList` (rows
+  directly on the field — no
+  card, 64px rows with a two-line word-wrapped description, 18px r4 checkboxes
+  filled with the accent + white check, hover is the ONLY row highlight — it
+  resets on mouse leave, a clicked row does not keep the fill (no blue
+  selection either; user requests 2026-11-12);
+  arrows+Space; names shown via `CommandFile.DisplayName` — without the .jsx
+  extension, matching the plugin UI),
+  result = one status line under the list (10.5px --dim with a #333 border-top
+  like the plugin .status; a #2e2e31 line above the list; per-file reports are
+  CLI-only, colored there). Fonts: Segoe UI (the plugin's body font) and
+  JetBrains Mono→Consolas for paths (never bundled); web 150ms hovers
+  approximated by instant states.
   `scripts/CommandsInstaller.manifest` (PerMonitorV2 + comctl6,
   `/win32manifest`) — all pixel constants go through `Ds.S()`, fonts as pt so
   DPI scales.
@@ -763,8 +775,7 @@ The subset that bites command work:
 5. Never write into the extension folder at runtime (§7.6 — the ZXP
    signature on 26.x); command deployment is an explicit copy/install step,
    not runtime behavior.
-6. Version bumps only on explicit user request (§7.10); commands and the
-   installer never carry a version (§2.15).
+6. Commands and the installer never carry a version (§2.15).
 
 **ExtendScript/ES3 gotchas — every one has bitten:**
 

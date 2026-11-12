@@ -538,9 +538,6 @@ namespace EffectsFinder
         private System.Windows.Forms.Timer pendingShowTimer;
         /* The first WebView2 show jolts activation — a short guard against self-closing. */
         private DateTime suppressDeactivateUntil = DateTime.MinValue;
-        /* The mode the window is currently shown in: pressing the OTHER hotkey
-           must switch the mode, not close the window. */
-        private bool currentCmdMode;
         /* The window that was foreground before our show — HideWindow gives the
            focus back to it, so the next hotkey press passes the gate at once. */
         private IntPtr prevForeground = IntPtr.Zero;
@@ -1158,7 +1155,6 @@ webView.CoreWebView2.NavigationCompleted += delegate
 
             if (!WebViewReady) InitWebView();
 
-            currentCmdMode = cmdMode;
             IntPtr before = GetForegroundWindow();
             if (before != IntPtr.Zero && before != Handle) prevForeground = before;
 
@@ -1246,13 +1242,14 @@ webView.CoreWebView2.NavigationCompleted += delegate
                 return;
             }
             pendingShow = false;
-            if (!Visible) ShowAtCursor(cmdMode);
-            /* The SAME hotkey toggles the window closed; the OTHER hotkey
-               switches the mode instead of hiding (0.8.6: previously
-               alternating the two hotkeys closed the window and the next
-               press looked like "the hotkey did not fire"). */
-            else if (ContainsFocus && cmdMode == currentCmdMode) HideWindow();
-            else ShowAtCursor(cmdMode);
+            /* Every press re-invokes the window anew (2026-11-13: the SAME hotkey
+               no longer hides it — a second press used to close it). A show
+               over a visible window makes the page reset its session and
+               refocus the search, so the window comes back fresh. It still
+               closes on Escape or an outside click. The OTHER hotkey
+               re-invokes in the other mode (0.8.6: switches the
+               search/command mode instead of hiding). */
+            ShowAtCursor(cmdMode);
         }
 
         /* Safety net: if the page never loaded, the pending press must not
@@ -1449,7 +1446,7 @@ webView.CoreWebView2.NavigationCompleted += delegate
         }
 
         /* The hotkey fires only when the active window is Premiere or the search
-           window itself (pressing the combo again closes it). */
+           window itself (pressing the combo again re-invokes it fresh). */
         private bool HotkeyTargetMatches()
         {
             IntPtr foreground = GetForegroundWindow();

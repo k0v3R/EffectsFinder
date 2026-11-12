@@ -5,6 +5,9 @@
  *    the ExtendScript into the CEP launcher file mailbox and returns the result.
  *
  * The interface is the same: EFBridge.evalScript(script, callback) — like CSInterface.
+ *
+ * Also hosts the shared call stack both frontends use: t(), parseHostResult(),
+ * hostCall(), ensureHostLoaded() — with a pluggable mock hook for demo mode.
  */
 (function (root) {
   'use strict';
@@ -20,6 +23,7 @@
   var seq = 0;
   var pending = {};
   var extraHandler = null;
+  var api;
 
   function post(message) {
     try { window.chrome.webview.postMessage(message); } catch (e) { /* ignore */ }
@@ -43,8 +47,66 @@
     } catch (e) { /* ignore */ }
   }
 
-  root.EFBridge = {
+  /* ---------- shared transport (window and panel both use this) ---------- */
+
+  function t(key, params) {
+    return (root.EFStrings) ? root.EFStrings.t(key, params) : key;
+  }
+
+  function parseHostResult(res) {
+    var s = (res === undefined || res === null) ? '' : String(res);
+    if (s === '') return { ok: false, error: t('emptyResponse') };
+    if (s === 'EvalScript error.') return { ok: false, error: t('evalError') };
+    try {
+      return JSON.parse(s);
+    } catch (e) {
+      return { ok: false, error: t('badResponse', [s.substring(0, 160)]) };
+    }
+  }
+
+  function hostCall(name, args, cb) {
+    if (api.mock && typeof api.mockCall === 'function') { api.mockCall(name, args, cb); return; }
+    var literal = '';
+    for (var i = 0; i < args.length; i++) {
+      if (i) literal += ',';
+      literal += JSON.stringify(args[i] === undefined ? null : args[i]);
+    }
+    api.evalScript('$._EFF_.' + name + '(' + literal + ')', function (res) {
+      cb(parseHostResult(res));
+    });
+  }
+
+  function ensureHostLoaded(cb) {
+    if (api.mock) { cb(true); return; }
+    api.evalScript('typeof $._EFF_', function (r) {
+      if (String(r) === 'object') { cb(true); return; }
+      if (isShell) { cb(false); return; }
+      var extPath = '';
+      try { extPath = new CSInterface().getSystemPath(SystemPath.EXTENSION); } catch (e) { extPath = ''; }
+      if (!extPath) { cb(false); return; }
+      extPath = String(extPath).replace(/\\/g, '/');
+      api.evalScript('try { $.evalFile("' + extPath + '/jsx/ppro.jsx"); } catch (eLoad) {}', function () {
+        api.evalScript('typeof $._EFF_', function (r2) { cb(String(r2) === 'object'); });
+      });
+    });
+  }
+
+  root.EFBridge = api = {
     isShell: isShell,
+
+    /* Demo mode: the frontend sets .mock = true and registers .mockCall
+       (the window and the panel mock different host methods). */
+    mock: false,
+    mockCall: null,
+
+    /* Localized string; an unknown key is returned as is. */
+    t: t,
+
+    /* Shared transport: parse a host reply, call a $._EFF_ method,
+       make sure jsx/ppro.jsx is loaded. */
+    parseHostResult: parseHostResult,
+    hostCall: hostCall,
+    ensureHostLoaded: ensureHostLoaded,
 
     /* Run ExtendScript. Outside a host returns an empty string (demo mode). */
     evalScript: function (script, callback) {

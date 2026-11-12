@@ -152,30 +152,15 @@
   };
   var els = {};
 
-  function t(key, params) { return window.EFStrings ? EFStrings.t(key, params) : key; }
+  /* Localized strings: t() is the shared transport in js/bridge.js. */
+  var t = EFBridge.t;
 
   /* ---------- transport ---------- */
 
-  function parseHostResult(res) {
-    var s = (res === undefined || res === null) ? '' : String(res);
-    if (s === '') return { ok: false, error: t('emptyResponse') };
-    if (s === 'EvalScript error.') return { ok: false, error: t('evalError') };
-    try { return JSON.parse(s); } catch (e) { return { ok: false, error: s.substring(0, 160) }; }
-  }
-
-  function hostCall(name, args, cb) {
-    if (state.mock) { mockCall(name, args, cb); return; }
-    var literal = '';
-    for (var i = 0; i < args.length; i++) {
-      if (i) literal += ',';
-      literal += JSON.stringify(args[i] === undefined ? null : args[i]);
-    }
-    try {
-      new CSInterface().evalScript('$._EFF_.' + name + '(' + literal + ')', function (res) {
-        cb(parseHostResult(res));
-      });
-    } catch (e) { cb({ ok: false, error: String(e) }); }
-  }
+  /* hostCall/parseHostResult/ensureHostLoaded are the shared transport in
+     js/bridge.js; the panel only supplies its own demo mocks. */
+  var hostCall = EFBridge.hostCall;
+  var ensureHostLoaded = EFBridge.ensureHostLoaded;
 
   function mockCall(name, args, cb) {
     window.setTimeout(function () {
@@ -194,19 +179,7 @@
     }, 60);
   }
 
-  function ensureHostLoaded(cb) {
-    if (state.mock) { cb(true); return; }
-    new CSInterface().evalScript('typeof $._EFF_', function (r) {
-      if (String(r) === 'object') { cb(true); return; }
-      var extPath = '';
-      try { extPath = new CSInterface().getSystemPath(SystemPath.EXTENSION); } catch (e) { extPath = ''; }
-      if (!extPath) { cb(false); return; }
-      extPath = String(extPath).replace(/\\/g, '/');
-      new CSInterface().evalScript('try { $.evalFile("' + extPath + '/jsx/ppro.jsx"); } catch (eLoad) {}', function () {
-        new CSInterface().evalScript('typeof $._EFF_', function (r2) { cb(String(r2) === 'object'); });
-      });
-    });
-  }
+  EFBridge.mockCall = mockCall;
 
   /* ---------- prefs (merge: the window writes favorites in parallel) ---------- */
 
@@ -442,6 +415,7 @@
     } catch (e) { manifestVersion = ''; }
 
     state.mock = !window.__adobe_cep__;
+    EFBridge.mock = state.mock;
     document.getElementById('authorLink').textContent = 'by k0v3R';
     els.versionLine.textContent = 'Effects Finder ' + (manifestVersion || '0.8.6') + (state.mock ? ' (demo)' : '');
     document.getElementById('authorLink').addEventListener('click', openTelegram);

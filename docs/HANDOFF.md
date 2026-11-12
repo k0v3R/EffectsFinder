@@ -1,5 +1,30 @@
 # EffectsFinder — handoff: the plugin (current state)
 
+> **2026-11-13.** Transport stack unified (audit item 2, docs/AUDIT.md):
+> `t()`, `parseHostResult()`, `hostCall()`, `ensureHostLoaded()` now live
+> **only in `js/bridge.js`** (`EFBridge`), which both pages already loaded —
+> no new script tags. Each frontend keeps only its own demo mocks and
+> registers them via `EFBridge.mockCall` + `EFBridge.mock` (the window mocks
+> getDatabase/apply/listCommands/runCommand/diagnostics; the panel mocks
+> loadPrefs/getHotkeyText); call sites use local aliases, so their text is
+> unchanged. The panel now goes through EFBridge instead of calling
+> CSInterface directly, so it also gets the 25 s no-reply safety net and the
+> localized `badResponse` error (was a raw reply snippet — the drift the
+> audit flagged). The 25 s timeout being shorter than long QE operations
+> stays open (audit §2.2) — panel calls are cheap prefs ops, not affected.
+
+> **2026-11-13.** Hotkey behavior change in
+> `hotkey/EffectsFinderShell.cs`: every press of either hotkey now
+> **re-invokes** the window — the same-hotkey second press no longer hides
+> it (`Toggle` just calls `ShowAtCursor(cmdMode)` in all cases; the
+> `ContainsFocus`/`currentCmdMode` branch is gone and the now-unused
+> `currentCmdMode` field is removed). A show over a visible window makes
+> the page reset its session and refocus the search (`shown` handler in
+> `main.js` calls `resetSession()`), so each press brings the window back
+> fresh. Closing paths unchanged: Escape, an outside click
+> (`OnDeactivate`). Pressing the OTHER hotkey still switches the
+> search/command mode (the 0.8.6 fix kept — alternating the two hotkeys
+> now simply re-invokes in the other mode).
 > **Version 0.8.6 (2026-11-12).** Hotkey reliability fixes in
 > `hotkey/EffectsFinderShell.cs` — three bugs behind "activation not on the
 > first press when alternating the two hotkeys" (no hotkey conflict existed;
@@ -10,8 +35,8 @@
 > modifiers at release time (was stuck when Ctrl was released a moment
 > before Space, and the next combo was swallowed); (3) `HideWindow()` gives
 > the focus back to Premiere (`prevForeground`), so `HotkeyTargetMatches()`
-> no longer drops a press fired immediately after hiding. Version bumped
-> 0.8.5 → 0.8.6 everywhere, including the two stale `0.8.4` leftovers
+> no longer drops a press fired immediately after hiding. The version string
+> went to 0.8.6 everywhere, including the two stale `0.8.4` leftovers
 > (`jsx/ppro.jsx` version and the `panel.html` versionLine fallback) noted
 > in the 2026-11-10 entry below. Shell selftest green; the 0.8.6 zip built
 > with the same 51-file set (§4).
@@ -25,15 +50,15 @@
 > §2.14–2.15 now point into HANDOFF-COMMANDS.md). No code changes in this
 > pass. The 0.8.5 zip rebuilt in place on request the same day — **55
 > files**, dist/ not backed up (§4).
-> 2026-11-12 (no bump): the **commands-pack installer** landed (§2.15,
+> 2026-11-12: the **commands-pack installer** landed (§2.15,
 > HANDOFF-COMMANDS.md); Smart Bins.jsx desc line trimmed (behavior
 > unchanged, 189 tests green) and redeployed hot; dist/ not backed up (§4).
-> 2026-11-11 (no bump): change-audit vs `backups/EffectsFinder-0.8.5.zip` —
+> 2026-11-11: change-audit vs `backups/EffectsFinder-0.8.5.zip` —
 > all 51 backup-scope files byte-identical, no code or docs changes since the
 > 2026-11-10 rebuild; all 12 test suites re-run green the same day; the zip
 > rebuilt in place on request with the same 51-file set (§4). One stale test
 > count fixed (remove-effects 26 → 32, §4/§5).
-> 2026-11-10 (no bump, docs only): the documentation pass — `docs/README.md`
+> 2026-11-10 (docs only): the documentation pass — `docs/README.md`
 > cleaned (the changelog wall, the verification battery and the deep command
 > descriptions removed) and split: **`docs/COMMANDS.md`** is new — a short
 > Russian "what each command does" guide (behavior, not internals). No code
@@ -43,10 +68,10 @@
 > 20). HANDOFF §5 test counts fixed in the same pass (smart-nest 45 → 63,
 > mcp-server 47 → 52; test-unnest and test-ppro-listkind were missing from
 > the list). The 0.8.5 zip rebuilt the same day on request — **51 files**
-> (§4). Known cosmetic leftovers in code, NOT fixed (missed the 0.8.5 bump,
-> both feed only diagnostics/fallback text): `jsx/ppro.jsx`
+> (§4). Known cosmetic leftovers in code, NOT fixed (both feed only
+> diagnostics/fallback text): `jsx/ppro.jsx`
 > `version: '0.8.4'` and the `panel.html` `versionLine` fallback `'0.8.4'`.
-> 2026-11-09 (no bump): the premiere-pro-mcp analyses (IsaiahDupree +
+> 2026-11-09: the premiere-pro-mcp analyses (IsaiahDupree +
 > leancoderkavy) — `docs/PREMIERE-API-NOTES.md` (distilled third-party API
 > knowledge, probe-marked), launcher hardening (startup + periodic stale
 > req/res sweep, additive `ok`/`error` reply envelope; tests 19 → 33), the
@@ -237,14 +262,14 @@ Also: `EffectsFinderShell.cs` = tree's file + `AppVersion
 fixed; manifest `?v=182`. Lock handling now exists in the selection path too
 (`skippedLocked`).
 
-Follow-up on the same version (user request, 2026-11-05, no version bump): the
+Follow-up on the same version (user request, 2026-11-05): the
 panel search-precision hint was removed again — `panel.html` `#searchNote`
 (the div plus both wiring lines) and the `searchHint` i18n key (en+ru) are
 gone, so the 0.8.0-era hint from §2.1 no longer exists either. Version strings
 and the manifest `?v=182` cache-buster were deliberately left untouched (user
 decision), so the CEP cache (`%TEMP%\cep_cache`, Premiere closed) was cleared
 after reinstall to guarantee the fresh panel page — do the same for any
-same-version panel change instead of bumping `?v=` (see also §9 pitfall 2).
+same-version panel change, leaving `?v=` untouched (see also §9 pitfall 2).
 
 ### 2.6 What 0.8.3 changed — the command mode UI and host plumbing (2026-11-06; the Smart Bins / Auto Bins scripts: HANDOFF-COMMANDS.md §2.6)
 
@@ -377,7 +402,7 @@ the running Premiere through the bridge mailbox — write `req-<id>.json` into
 * **Shell** (`EffectsFinderShell.cs`): both MessageBox dialogs are
   English-only, `ReadPrefsLanguage()` deleted. `launcher/index.html`
   `lang="ru"` → `lang="en"`.
-* Version bump 0.8.4 per the §6 checklist (cs, manifest + `?v=184`, panel
+* The version went to 0.8.4 (cs, manifest + `?v=184`, panel
   fallback, `ppro.jsx` version, `build-zxp.ps1` default); exe rebuilt,
   `--selftest` passed, all suites green (5+23+69+19+146+62); backup
   `backups/EffectsFinder-0.8.4.zip` (root `effectsfinder_src/`, 37 files)
@@ -387,7 +412,7 @@ the running Premiere through the bridge mailbox — write `req-<id>.json` into
   pages and exe.
 
 Hotfixes for 0.8.4 (2026-11-07, user report: "position/scale settings and the
-Telegram link do not work"; no version bump):
+Telegram link do not work"):
 
 * **Diagnosed live through CEP DevTools** (`http://localhost:8088`, the
   `.debug` port; probes via Runtime.evaluate): the panel page, its handlers
@@ -427,7 +452,7 @@ Briefed in **docs/HANDOFF-COMMANDS.md** under the original numbers: §2.8
 MOGRT detection fix, §2.9 Smart Nest, §2.10 Remove Transitions, §2.11 Close
 Gaps, §2.12 Remove Effects, §2.14 Unnest, §2.15 commands-pack installer exe.
 
-### 2.13 premiere-pro-mcp adoption: API notes, bridge hardening, MCP server (no version bump, 2026-11-09)
+### 2.13 premiere-pro-mcp adoption: API notes, bridge hardening, MCP server (2026-11-09)
 
 * Analyzed [IsaiahDupree/premiere-pro-mcp](https://github.com/IsaiahDupree/premiere-pro-mcp)
   (MIT, TypeScript): an MCP server driving Premiere through **the same
@@ -610,7 +635,7 @@ com.effectsfinder/
   panel.html                          dockable settings panel (inline script)
   css/style.css                       dark theme
   js/CSInterface.js                   Adobe CEP bridge (third-party; do not edit)
-  js/bridge.js                        transport: CEP evalScript or shell messages
+  js/bridge.js                        transport: CEP evalScript or shell messages; shared call stack (t/parseHostResult/hostCall/ensureHostLoaded, mock hook)
   js/strings.js                       EN UI strings (English only — no i18n)
   js/search.js                        search + grouping + hidden pseudo-effects filter (Node-tested)
   js/commands.js                      command-mode prefix detection (` / ё) (Node-tested)
@@ -641,6 +666,9 @@ scripts/build-zxp.ps1                 build a signed ZXP (ZXPSignCmd; default ve
 scripts/build-commands-installer.ps1  build dist\EffectsFinder-Commands.exe (embeds commands/*.jsx,
                                       csc; §2.15)
 scripts/CommandsInstaller.cs          commands-pack installer source (GUI + --install/--uninstall CLI)
+scripts/PluginInstaller.cs            plugin-only installer source (GUI + CLI; install/update/repair/
+                                      uninstall of the extension tree minus commands/, §5.1)
+scripts/build-plugin-installer.ps1    build dist\EffectsFinder-Plugin.exe (embeds the extension tree)
 scripts/install.ps1, uninstall.ps1    install / remove (PlayerDebugMode, copy to %APPDATA%\Adobe\CEP\extensions)
 scripts/uninstall-complete.ps1        complete uninstall: every install location (incl. machine-level
                                       signed copies, self-elevates via UAC), the data dir, CEP
@@ -669,6 +697,10 @@ tools/mock-host.js                    Premiere mock for UI checks without Premie
 powershell -ExecutionPolicy Bypass -File scripts\build-hotkey.ps1              # rebuild the exe
 powershell -ExecutionPolicy Bypass -File scripts\build-hotkey.ps1 --selftest   # GUI self-test → selftest.txt + shell-selftest.png
 powershell -ExecutionPolicy Bypass -File scripts\build-commands-installer.ps1  # dist\EffectsFinder-Commands.exe (§2.15)
+powershell -ExecutionPolicy Bypass -File scripts\build-plugin-installer.ps1    # dist\EffectsFinder-Plugin.exe (plugin-only
+                                                                               #   installer, see below)
+node tools\test-plugin-installer.js   # 26 CLI tests (installs/updates/repairs/uninstalls via --ext-root/--data
+                                                                               #   temp dirs; never touches the real %APPDATA% or registry)
 node tools\test-search.js      # 69 tests
 node tools\test-commands.js    # 34 tests (incl. the "all" show-all keyword)
 node tools\test-launcher.js    # 33 tests (mailbox, sweep, reply envelope)
@@ -690,8 +722,44 @@ powershell -ExecutionPolicy Bypass -File scripts\uninstall-complete.ps1        #
                                                                                #   the layout step was skipped
 ```
 
+### 5.1 Plugin installer — `dist\EffectsFinder-Plugin.exe` (2026-11-12)
+
+GUI/CLI installer of the plugin itself (the `com.effectsfinder` extension tree),
+built by `scripts\build-plugin-installer.ps1` from `scripts\PluginInstaller.cs`
+(+ generated payload + `PluginInstaller.manifest`). Sources: `scripts/PluginInstaller.cs`
+(C# 5, UTF-8 BOM — same Ds/TitleBar/DsButton design system as the commands
+installer; both follow the plugin's own theme since 2026-11-12 — field #191919,
+text #b4b4b4, Premiere accent #005cc8 on the primary action and the checked box,
+rows #333335 on hover, 1px separators instead of filled tiles, radius 3–5,
+Segoe UI; the Uninstall/Danger button is the one exception and stays red #f14c4c;
+the exe icon is the dark rounded square with the plugin's search-bar magnifier),
+test `tools/test-plugin-installer.js` (26 CLI checks, temp dirs only).
+
+Scope: installs/updates/repairs/uninstalls **only** the extension —
+`commands/*.jsx` are excluded from the payload (they ship in
+`dist\EffectsFinder-Commands.exe`); `.debug` is included. Targets
+`%APPDATA%\Adobe\CEP\extensions\com.effectsfinder`.
+
+- **Install** (not installed): full deploy; kills `EffectsFinderShell`/`EffectsFinderHotkey`
+  first (their exe lives in the tree), sets PlayerDebugMode CSXS.9–14 like install.ps1.
+- **Update** (older `ExtensionBundleVersion` installed): byte-compare per file —
+  differing files backed up to `%APPDATA%\EffectsFinder\plugin-backup\<stamp>\<relpath>`
+  then overwritten; files not in the payload deleted (tree mirrors the package);
+  empty dirs pruned.
+- **Repair** (same version): same byte-compare logic — only differing/missing files
+  rewritten (backup kept).
+- **Uninstall**: removes the extension folder only; the GUI checkbox / `--purge`
+  also removes `%APPDATA%\EffectsFinder`. PlayerDebugMode is never touched on
+  uninstall (shared with other unsigned extensions).
+- CLI: `--install`, `--uninstall`, `--purge`, `--data <dir>`, `--ext-root <dir>`
+  (redirects the CEP root **and skips the registry write** — required for tests),
+  `--help`. No installer version anywhere; the plugin version appears only as
+  status data (update detection). Machine-level installs (Common Program Files)
+  are detected and reported, not managed.
+
+
 ⚠️ **BOM rule (bites every time):** `scripts/*.ps1`, `hotkey/EffectsFinderShell.cs`,
-`scripts/CommandsInstaller.cs`,
+`scripts/CommandsInstaller.cs`, `scripts/PluginInstaller.cs`,
 `com.effectsfinder/jsx/ppro.jsx` and `com.effectsfinder/commands/*.jsx` must be
 **UTF-8 with BOM**. Windows
 PowerShell 5.1, csc and ExtendScript read a BOM-less file as ANSI: Cyrillic and
@@ -710,27 +778,18 @@ manifest changes the installed extension must be updated and Premiere restarted.
 The `?v=NNN` cache-buster in the manifest (NNN = version without dots) is what
 makes CEP pick up new pages.
 
-## 6. Version bump checklist
+## 6. Where the project version lives
 
-**A version bump happens only on explicit user request** (user-set rule,
-2026-11-07 — never bump proactively). Ordinary changes and fixes ship as
-"no version bump" follow-ups (the 0.8.2–0.8.4 pattern); a same-version page
-change clears the CEP/WebView2 caches instead of touching `?v=` (§9 pitfall 2).
-When the user does request a bump, the version lives in these places:
+The version string is stored in these places (the user decides if and when it
+changes — never change it on your own initiative):
 
-| File | What to change |
+| File | What holds the version |
 |---|---|
-| `hotkey/EffectsFinderShell.cs:34` | `AppVersion` (also drives the shell page `?v=`) |
+| `hotkey/EffectsFinderShell.cs` | `AppVersion` (also drives the shell page `?v=`) |
 | `com.effectsfinder/CSXS/manifest.xml` | `ExtensionBundleVersion` + `Version` of both extensions |
 | `com.effectsfinder/CSXS/manifest.xml` | both `MainPath` `?v=NNN` (CEP cache reset) |
 | `com.effectsfinder/panel.html` | the fallback version string in `versionLine` |
 | `com.effectsfinder/jsx/ppro.jsx` | `version: '…'` in `$._EFF_` |
-| `docs/README.md` | anything user-visible (features, usage, compatibility) — Russian (since 2026-11-10 the verification battery lives here in HANDOFF, not in README) |
-| `docs/COMMANDS.md` | command behavior changes — update the command's entry (Russian, "what it does", not internals) |
-| `docs/HANDOFF.md` | update on **every version bump** (user-set rule, 2026-11-05): the header version and the state it describes must match the tree |
-| `docs/HANDOFF-COMMANDS.md` | the command-script half of the handoff — update in the same pass (same rule) |
-
-Then: rebuild the exe → `--selftest` → all tests → install → full Premiere restart.
 
 **Backups** (`backups/EffectsFinder-<version>.zip`, root folder
 `effectsfinder_src/`) are created **only on explicit user request** (user-set
@@ -741,8 +800,7 @@ matches its content.
 **Version control (2026-11-12):** the tree is now a git repository (initial
 commit `2bb0c67`, tagged `v0.8.6`; `backups/`, `premiereproject/`,
 `com.effectsfinder/hotkey/`, `.zcode/`, `.zwork/`, `promo/` are
-gitignored — see `.gitignore`). Zip backups are superseded by commits; tag
-`vX.Y.Z` on the bump commit instead of making a zip.
+gitignored — see `.gitignore`). Zip backups are superseded by commits.
 
 ## 7. Critical rules (violations = rollback)
 
@@ -760,8 +818,7 @@ gitignored — see `.gitignore`). Zip backups are superseded by commits; tag
 7. Do not weaken or delete tests to make them pass; the Russian fixture effect
    names in the tests are intentional.
 8. **Backups only on explicit user request** (user-set 2026-11-05): never create
-   `backups/*.zip` proactively. HANDOFF.md still updates on every version bump
-   (and inside any archive that does get made — see §6).
+   `backups/*.zip` proactively.
 9. **Never add hints, notifications, status plates, tooltips or any other
    informational UI without an explicit user instruction** (user-set
    2026-11-06). Command results are never rendered anywhere (user decision
@@ -770,10 +827,6 @@ gitignored — see `.gitignore`). Zip backups are superseded by commits; tag
    unprompted.
    The same applies to docs and messages: no explanatory text beyond what was
    asked for.
-10. **Version bumps only on explicit user request** (user-set 2026-11-07):
-   never bump the version proactively; changes without a bump are "no version
-   bump" follow-ups, and a same-version page change clears the CEP/WebView2
-   caches instead of bumping `?v=` (§6, §9 pitfall 2).
 
 ## 8. Open items
 
@@ -836,9 +889,10 @@ gitignored — see `.gitignore`). Zip backups are superseded by commits; tag
    machine (err=3 even with the full `C:\Windows\explorer.exe` path; only the
    extension's own exe works). Keep `window.open` as the last resort.
    (macOS `open` via createProcess — unverified.)
-2. **WebView2 and CEP cache pages** → pages always carry `?v=<version>`; bump
-   it on every **version bump**. For a **same-version** page change do NOT
-   bump `?v=` (user decision): clear the caches with Premiere closed instead —
+2. **WebView2 and CEP cache pages** → pages always carry `?v=<version>` (the
+   version changes only when the user says so). For a page change within the
+   same version do NOT touch `?v=` (user decision): clear the caches with
+   Premiere closed instead —
    `%TEMP%\cep_cache` (folders matching `*effectsfinder*`, `PPRO_`-prefixed,
    incl. `.panel`/`.launcher`) and `%APPDATA%\EffectsFinder\WebView2`.
 3. **CEF sleeps in the background** → the launcher manifest must keep the

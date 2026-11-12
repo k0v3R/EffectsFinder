@@ -89,7 +89,8 @@
 
   var els = {};
 
-  function t(key, params) { return window.EFStrings ? EFStrings.t(key, params) : key; }
+  /* Localized strings: t() is the shared transport in js/bridge.js. */
+  var t = EFBridge.t;
 
   /* ---------- localStorage ---------- */
 
@@ -115,29 +116,6 @@
     EFBridge.evalScript(expr, cb);
   }
 
-  function parseHostResult(res) {
-    var s = (res === undefined || res === null) ? '' : String(res);
-    if (s === '') return { ok: false, error: t('emptyResponse') };
-    if (s === 'EvalScript error.') return { ok: false, error: t('evalError') };
-    try {
-      return JSON.parse(s);
-    } catch (e) {
-      return { ok: false, error: t('badResponse', [s.substring(0, 160)]) };
-    }
-  }
-
-  function hostCall(name, args, cb) {
-    if (state.mock) { mockCall(name, args, cb); return; }
-    var literal = '';
-    for (var i = 0; i < args.length; i++) {
-      if (i) literal += ',';
-      literal += JSON.stringify(args[i] === undefined ? null : args[i]);
-    }
-    evalHost('$._EFF_.' + name + '(' + literal + ')', function (res) {
-      cb(parseHostResult(res));
-    });
-  }
-
   function mockCall(name, args, cb) {
     window.setTimeout(function () {
       if (name === 'getDatabase') {
@@ -160,19 +138,11 @@
     }, 120);
   }
 
-  function ensureHostLoaded(cb) {
-    evalHost('typeof $._EFF_', function (r) {
-      if (String(r) === 'object') { cb(true); return; }
-      if (state.shell) { cb(false); return; }
-      var extPath = '';
-      try { extPath = new CSInterface().getSystemPath(SystemPath.EXTENSION); } catch (e) { extPath = ''; }
-      if (!extPath) { cb(false); return; }
-      extPath = String(extPath).replace(/\\/g, '/');
-      evalHost('try { $.evalFile("' + extPath + '/jsx/ppro.jsx"); } catch (eLoad) {}', function () {
-        evalHost('typeof $._EFF_', function (r2) { cb(String(r2) === 'object'); });
-      });
-    });
-  }
+  /* hostCall/parseHostResult/ensureHostLoaded are the shared transport in
+     js/bridge.js; the window only supplies its own demo mocks. */
+  EFBridge.mockCall = mockCall;
+  var hostCall = EFBridge.hostCall;
+  var ensureHostLoaded = EFBridge.ensureHostLoaded;
 
   /* ---------- favorites and recents ---------- */
 
@@ -1094,6 +1064,7 @@
 
     state.shell = !!(window.EFBridge && EFBridge.isShell);
     state.mock = !state.shell && !window.__adobe_cep__;
+    EFBridge.mock = state.mock;
     if (state.shell) document.body.classList.add('shell');
 
     /* Default strings are English. */

@@ -11,15 +11,16 @@
 // Build: scripts\build-commands-installer.ps1 (csc.exe + a generated payload file
 // with the embedded .jsx pack; this source alone does not compile).
 //
-// UI: the PI-Desktop design system (dark theme, neutral ink accent, no brand
-// color) translated to WinForms/GDI+ — tokens live in the Ds class below:
-// surfaces #181818/#212121/#282828/#0D0D0D, text white/70%-white/#5D5D5D,
-// buttons 32/28px r10, titlebar 46px, checkbox 18px r4, status colors
-// #22C55E/#F59E0B/#EF4444. Fonts: Inter → Segoe UI, JetBrains Mono → Consolas
-// fallback (fonts are never bundled). Web transitions (150ms hover) are
-// approximated with instant states; alpha borders are pre-blended solids.
-// The window is DPI-aware (PerMonitorV2 manifest), all pixel constants go
-// through Ds.S().
+// UI: the plugin's own theme (com.effectsfinder\css\style.css — one dark #191919
+// field, text #b4b4b4, dim #8a8a8a, the Premiere accent #005cc8 only on the
+// primary action and the checked box, rows #333335 on hover, 1px separators
+// #2e2e31 instead of filled tiles, radius 3–5, status #3fb950/#d9b25c/#f14c4c)
+// translated to WinForms/GDI+ — tokens live in the Ds class below. The one
+// exception is the Uninstall/Danger button: it stays red (--err). Fonts:
+// Segoe UI (the plugin's body font), JetBrains Mono → Consolas for paths
+// (fonts are never bundled). Web hovers are approximated with instant states;
+// alpha colors (--hl, --hl-border) are pre-blended solids. The window is
+// DPI-aware (PerMonitorV2 manifest), all pixel constants go through Ds.S().
 //
 // Usage:  double-click — GUI
 //         EffectsFinder-Commands-<ver>.exe --install            console install
@@ -31,8 +32,20 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.IO;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
+
+/* Win32 version metadata (exe Properties → Details): the creator/company is
+   "Effects Finder" and the file version is 1.0.0.1 — file metadata only,
+   never shown in the UI, CLI or the filename (the no-version rule). */
+[assembly: AssemblyCompany("Effects Finder")]
+[assembly: AssemblyProduct("Effects Finder")]
+/* NB: the title uses an ASCII hyphen — csc mangles the em-dash in the
+   VERSIONINFO resource it auto-generates. */
+[assembly: AssemblyTitle("Effects Finder - Command Pack")]
+[assembly: AssemblyVersion("1.0.0.1")]
+[assembly: AssemblyFileVersion("1.0.0.1")]
 
 namespace EffectsFinder
 {
@@ -359,37 +372,49 @@ namespace EffectsFinder
     }
 
     /*
-     * Design-system tokens (PI-Desktop, dark theme) translated to WinForms.
-     * Alpha borders (rgba(255,255,255,.08/.05)) are pre-blended over #181818
-     * into solid colors — GDI+ controls get no per-pixel alpha compositing.
+     * Design tokens — the plugin's own theme (com.effectsfinder\css\style.css)
+     * translated to WinForms: one dark #191919 field, 1px separators instead of
+     * filled tiles, the Premiere accent #005cc8 (only the primary action and the
+     * checked box use it), rows #333335 on hover. Alpha colors (--hl, --hl-border)
+     * are pre-blended over #191919 into solids — GDI+ has no per-pixel alpha.
+     * The Uninstall/Danger button is the one exception: it stays red (--err).
      */
     internal static class Ds
     {
-        /* Surfaces. */
-        internal static readonly Color BgPrimary = ColorTranslator.FromHtml("#181818");
-        internal static readonly Color BgTile = ColorTranslator.FromHtml("#212121");
-        internal static readonly Color BgTileHover = ColorTranslator.FromHtml("#282828");
-        internal static readonly Color BgInset = ColorTranslator.FromHtml("#0D0D0D");
+        /* Surfaces: the field, row hover (--row-hover), scrollbar thumb (#3c3c40). */
+        internal static readonly Color BgPrimary = ColorTranslator.FromHtml("#191919");
+        internal static readonly Color BgTile = ColorTranslator.FromHtml("#333335");
+        internal static readonly Color BgTileHover = ColorTranslator.FromHtml("#3C3C40");
 
-        /* Text: primary white, secondary = white 70% over the dark surfaces. */
-        internal static readonly Color TextPrimary = Color.White;
-        internal static readonly Color TextSecondary = ColorTranslator.FromHtml("#B3B3B3");
-        internal static readonly Color TextMuted = ColorTranslator.FromHtml("#5D5D5D");
+        /* Text: --text / --dim / --faint. Icons: --icon / --icon-hover. */
+        internal static readonly Color TextPrimary = ColorTranslator.FromHtml("#B4B4B4");
+        internal static readonly Color TextSecondary = ColorTranslator.FromHtml("#8A8A8A");
+        internal static readonly Color TextMuted = ColorTranslator.FromHtml("#6A6A6A");
+        internal static readonly Color IconRest = ColorTranslator.FromHtml("#A9A9A9");
+        internal static readonly Color IconHover = ColorTranslator.FromHtml("#CFCFCF");
 
-        /* Accent is neutral ink: white in the dark theme (no brand color). */
-        internal static readonly Color Accent = Color.White;
-        internal static readonly Color AccentHover = ColorTranslator.FromHtml("#EDEDED");
-        internal static readonly Color AccentPress = ColorTranslator.FromHtml("#DBDBDB");
+        /* Premiere accent (--accent) + hover/press steps (no focus rings —
+           the user removed them). */
+        internal static readonly Color Accent = ColorTranslator.FromHtml("#005CC8");
+        internal static readonly Color AccentHover = ColorTranslator.FromHtml("#1668D1");
+        internal static readonly Color AccentPress = ColorTranslator.FromHtml("#004EA6");
 
-        /* Borders (pre-blended) and status colors. */
-        internal static readonly Color Border = ColorTranslator.FromHtml("#2C2C2C");
-        internal static readonly Color BorderSubtle = ColorTranslator.FromHtml("#242424");
-        internal static readonly Color Success = ColorTranslator.FromHtml("#22C55E");
-        internal static readonly Color Warning = ColorTranslator.FromHtml("#F59E0B");
-        internal static readonly Color Error = ColorTranslator.FromHtml("#EF4444");
+        /* Separators: .list #2e2e31, shell list #2b2b2e, .status #333,
+           shell window #303030. */
+        internal static readonly Color Border = ColorTranslator.FromHtml("#2E2E31");
+        internal static readonly Color BorderSubtle = ColorTranslator.FromHtml("#2B2B2E");
+        internal static readonly Color BorderStatus = ColorTranslator.FromHtml("#333333");
+        internal static readonly Color ShellBorder = ColorTranslator.FromHtml("#303030");
 
-        /* Inter / JetBrains Mono when installed, Segoe UI / Consolas otherwise. */
-        internal static readonly FontFamily SansFamily = LoadFamily("Inter", "Segoe UI");
+        /* Status: --ok / --busy / --err. Danger stays red (the Uninstall button). */
+        internal static readonly Color Success = ColorTranslator.FromHtml("#3FB950");
+        internal static readonly Color Warning = ColorTranslator.FromHtml("#D9B25C");
+        internal static readonly Color Error = ColorTranslator.FromHtml("#F14C4C");
+        internal static readonly Color DangerHover = ColorTranslator.FromHtml("#F45E5E");
+        internal static readonly Color DangerPress = ColorTranslator.FromHtml("#D64242");
+
+        /* The plugin's font is Segoe UI (style.css body); mono stays for paths. */
+        internal static readonly FontFamily SansFamily = new FontFamily("Segoe UI");
         internal static readonly FontFamily MonoFamily = LoadFamily("JetBrains Mono", "Consolas");
 
         /* px (96dpi) → pt, so WinForms scales text with the DPI-aware manifest. */
@@ -498,22 +523,22 @@ namespace EffectsFinder
             TextRenderer.DrawText(g, Text, Ds.Sans(13f, false),
                 new Rectangle(Ds.S(14) + iconSize + Ds.S(10), 0,
                     Width - _closeRect.Width - Ds.S(14) - iconSize - Ds.S(10), Height),
-                Ds.TextSecondary, TextFormatFlags.VerticalCenter | TextFormatFlags.Left |
+                Ds.IconRest, TextFormatFlags.VerticalCenter | TextFormatFlags.Left |
                 TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
 
-            /* close: 28px round icon button, hot = tile-hover (design: icon button) */
+            /* close: 28px round icon button, hot = row hover (plugin .icon hover) */
             if (_closeHot)
             {
                 using (GraphicsPath p = new GraphicsPath())
                 {
                     Ds.Round(p, _closeRect, _closeRect.Width / 2);
-                    using (SolidBrush b = new SolidBrush(_closePressed ? Ds.BgTile : Ds.BgTileHover))
+                    using (SolidBrush b = new SolidBrush(_closePressed ? Ds.BgTileHover : Ds.BgTile))
                     {
                         g.FillPath(b, p);
                     }
                 }
             }
-            using (Pen pen = new Pen(Ds.TextSecondary, Math.Max(1.5f, 2f * Ds.Scale)))
+            using (Pen pen = new Pen(_closeHot ? Ds.IconHover : Ds.IconRest, Math.Max(1.5f, 2f * Ds.Scale)))
             {
                 pen.StartCap = LineCap.Round;
                 pen.EndCap = LineCap.Round;
@@ -575,9 +600,10 @@ namespace EffectsFinder
     }
 
     /*
-     * Design-system button: primary 32px accent, secondary 32px tile, ghost 28px
-     * transparent, danger 32px error; radius 10; hover/press/focus states. Web
-     * 150ms hover transitions are approximated with instant state changes.
+     * Button: primary 32px Premiere accent (white text), danger 32px red (the
+     * exception), ghost 28px transparent; radius 3; hover/press states only —
+     * no focus ring. Web 150ms hover transitions are approximated with instant
+     * state changes.
      */
     internal sealed class DsButton : Control
     {
@@ -618,10 +644,11 @@ namespace EffectsFinder
             {
                 case Variant.Primary:
                     bg = _pressed ? Ds.AccentPress : (_hot ? Ds.AccentHover : Ds.Accent);
-                    fg = Ds.BgPrimary;
+                    fg = Color.White;
                     break;
                 case Variant.Danger:
-                    bg = Ds.Error;
+                    /* the one exception to the plugin palette: uninstall stays red */
+                    bg = _pressed ? Ds.DangerPress : (_hot ? Ds.DangerHover : Ds.Error);
                     fg = Color.White;
                     break;
                 case Variant.Secondary:
@@ -630,8 +657,8 @@ namespace EffectsFinder
                     break;
                 default: /* ghost */
                     bg = _pressed ? Ds.BgTile : (_hot ? Ds.BgTile : Color.Transparent);
-                    fg = Ds.TextSecondary;
-                    if (_hot) fg = Ds.TextPrimary;
+                    fg = Ds.IconRest;
+                    if (_hot) fg = Ds.IconHover;
                     break;
             }
 
@@ -640,7 +667,7 @@ namespace EffectsFinder
             {
                 using (GraphicsPath p = new GraphicsPath())
                 {
-                    Ds.Round(p, r, Ds.S(10));
+                    Ds.Round(p, r, Ds.S(3));
                     using (SolidBrush b = new SolidBrush(bg)) { g.FillPath(b, p); }
                 }
             }
@@ -649,18 +676,9 @@ namespace EffectsFinder
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter |
                 TextFormatFlags.NoPrefix);
 
-            /* focus ring: 2px, on-ink over light fills, ink over dark fills */
-            if (Focused)
-            {
-                Color ring = (_variant == Variant.Primary || _variant == Variant.Danger)
-                    ? Ds.BgInset : Ds.Accent;
-                Rectangle f = new Rectangle(1, 1, Width - 3, Height - 3);
-                using (GraphicsPath p = new GraphicsPath())
-                {
-                    Ds.Round(p, f, Ds.S(8));
-                    using (Pen pen = new Pen(ring, 2f * Ds.Scale)) { g.DrawPath(pen, p); }
-                }
-            }
+            /* no focus ring: the user removed both the dark cutout on filled
+               buttons and the blue --hl-border ring on the ghost Close
+               (user request 2026-11-12) */
         }
 
         protected override void OnMouseEnter(EventArgs e) { _hot = true; Invalidate(); base.OnMouseEnter(e); }
@@ -692,10 +710,12 @@ namespace EffectsFinder
     }
 
     /*
-     * Command list — a tile card (p-3, radius 12, no border) of 64px rows:
-     * 18px checkbox, name 12.5px primary + a two-line description 11px
-     * secondary (word-wrapped, ellipsis on the second line). Row hover =
-     * tile-hover; arrows + Space work from the keyboard.
+     * Command list — rows directly on the field (the plugin list has no card,
+     * css\style.css .list), 64px rows: 18px checkbox, name 12.5px text + a
+     * two-line description 11px dim (word-wrapped, ellipsis on the second line).
+     * Hover is the only highlight (gray --row-hover) — no blue selection, no
+     * persistent post-click fill (user requests 2026-11-12). Arrows + Space
+     * work from the keyboard.
      */
     internal sealed class DsCheckList : Control
     {
@@ -906,14 +926,7 @@ namespace EffectsFinder
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.Clear(Parent != null ? Parent.BackColor : Ds.BgPrimary);
 
-            /* card */
-            Rectangle card = new Rectangle(0, 0, Width - 1, Height - 1);
-            using (GraphicsPath p = new GraphicsPath())
-            {
-                Ds.Round(p, card, Ds.S(12));
-                using (SolidBrush b = new SolidBrush(Ds.BgTile)) { g.FillPath(b, p); }
-                g.SetClip(p);
-            }
+            /* no card — the rows sit directly on the field, like the plugin list */
 
             EnsureLayout();
             for (int i = 0; i < _rows.Count; i++)
@@ -922,13 +935,16 @@ namespace EffectsFinder
                 Rectangle row = RowRect(i);
                 if (row.Bottom < 0 || row.Top > Height) continue;
 
-                bool hot = i == _hover || (Focused && i == _focusIndex);
+                /* hover is the ONLY highlight: it resets when the mouse leaves
+                   the row — a clicked row does not keep the fill (user request
+                   2026-11-12) */
+                bool hot = i == _hover;
                 if (hot)
                 {
                     using (GraphicsPath p = new GraphicsPath())
                     {
-                        Ds.Round(p, row, Ds.S(8));
-                        using (SolidBrush b = new SolidBrush(Ds.BgTileHover)) { g.FillPath(b, p); }
+                        Ds.Round(p, row, Ds.S(3));
+                        using (SolidBrush b = new SolidBrush(Ds.BgTile)) { g.FillPath(b, p); }
                     }
                 }
 
@@ -942,7 +958,7 @@ namespace EffectsFinder
                     if (r.Checked)
                     {
                         using (SolidBrush b = new SolidBrush(Ds.Accent)) { g.FillPath(b, p); }
-                        using (Pen pen = new Pen(Ds.BgPrimary, 2.2f * Ds.Scale))
+                        using (Pen pen = new Pen(Color.White, 2.2f * Ds.Scale))
                         {
                             pen.StartCap = LineCap.Round;
                             pen.EndCap = LineCap.Round;
@@ -956,7 +972,7 @@ namespace EffectsFinder
                     }
                     else
                     {
-                        using (Pen pen = new Pen(Ds.TextMuted, 1.5f * Ds.Scale)) { g.DrawPath(pen, p); }
+                        using (Pen pen = new Pen(Ds.IconRest, 1.5f * Ds.Scale)) { g.DrawPath(pen, p); }
                     }
                 }
 
@@ -991,10 +1007,10 @@ namespace EffectsFinder
                         using (GraphicsPath p = new GraphicsPath())
                         {
                             Ds.Round(p, hit, hit.Width / 2);
-                            using (SolidBrush b = new SolidBrush(Ds.BgTileHover)) { g.FillPath(b, p); }
+                            using (SolidBrush b = new SolidBrush(Ds.BgTile)) { g.FillPath(b, p); }
                         }
                     }
-                    using (Pen pen = new Pen(chevHot ? Ds.TextPrimary : Ds.TextSecondary, 1.6f * Ds.Scale))
+                    using (Pen pen = new Pen(chevHot ? Ds.IconHover : Ds.IconRest, 1.6f * Ds.Scale))
                     {
                         pen.StartCap = LineCap.Round;
                         pen.EndCap = LineCap.Round;
@@ -1011,15 +1027,15 @@ namespace EffectsFinder
                     }
                 }
             }
-            g.ResetClip();
 
-            /* thin scroll indicator when the card is capped by the window */
+            /* thin scroll indicator when the list is capped by the window
+               (plugin scrollbar thumb #3c3c40) */
             if (MaxScroll > 0)
             {
                 int trackH = Height - CardPad * 2;
                 int thumbH = Math.Max(Ds.S(24), trackH * Height / ContentHeight);
                 int thumbY = CardPad + (trackH - thumbH) * _scroll / MaxScroll;
-                using (SolidBrush b = new SolidBrush(ColorTranslator.FromHtml("#3A3A3A")))
+                using (SolidBrush b = new SolidBrush(Ds.BgTileHover))
                 {
                     g.FillRectangle(b, Width - Ds.S(6), thumbY, Ds.S(3), thumbH);
                 }
@@ -1121,7 +1137,7 @@ namespace EffectsFinder
         private DsCheckList _list;
         private Label _status;
         private DsButton _installBtn;
-        private DsButton _removeBtn;
+        private DsButton _uninstallBtn;
         private DsButton _closeBtn;
         private bool _pluginMissing;
 
@@ -1157,22 +1173,25 @@ namespace EffectsFinder
             _list.AddRange(Payload.Files);
             Controls.Add(_list);
 
-            /* one-line result of the last operation (no report box) */
+            /* one-line result of the last operation (no report box) — the plugin
+               status style: 10.5px, --dim, border-top drawn in OnPaint */
             _status = new Label();
             _status.AutoEllipsis = true;
             _status.BackColor = Ds.BgPrimary;
-            _status.Font = Ds.Sans(11f, false);
+            _status.Font = Ds.Sans(10.5f, false);
             _status.ForeColor = Ds.TextSecondary;
             _status.Text = "";
             Controls.Add(_status);
 
-            _installBtn = new DsButton("Install checked", DsButton.Variant.Primary);
+            _installBtn = new DsButton("Install", DsButton.Variant.Primary);
             _installBtn.Click += delegate { Run(false); };
             Controls.Add(_installBtn);
 
-            _removeBtn = new DsButton("Remove checked", DsButton.Variant.Secondary);
-            _removeBtn.Click += delegate { Run(true); };
-            Controls.Add(_removeBtn);
+            /* red like the plugin installer's Uninstall — the one palette
+               exception; it still uninstalls the CHECKED commands */
+            _uninstallBtn = new DsButton("Uninstall", DsButton.Variant.Danger);
+            _uninstallBtn.Click += delegate { Run(true); };
+            Controls.Add(_uninstallBtn);
 
             _closeBtn = new DsButton("Close", DsButton.Variant.Ghost);
             _closeBtn.Click += delegate { Close(); };
@@ -1238,10 +1257,16 @@ namespace EffectsFinder
             _status.SetBounds(x, y, w - x * 2, Ds.S(18));
             y = _status.Bottom + Ds.S(12);
 
+            /* the two action buttons share one size and shape (Close — the
+               28px ghost — is the exception, user request 2026-11-12) */
+            Size isz = _installBtn.GetPreferredSize(Size.Empty);
+            Size usz = _uninstallBtn.GetPreferredSize(Size.Empty);
+            int bw = Math.Max(isz.Width, usz.Width);
             _installBtn.Location = new Point(x, y);
-            _installBtn.Size = _installBtn.GetPreferredSize(Size.Empty);
-            _removeBtn.Location = new Point(_installBtn.Right + Ds.S(8), y);
-            _removeBtn.Size = _removeBtn.GetPreferredSize(Size.Empty);
+            _installBtn.Size = new Size(bw, isz.Height);
+            /* 1 device pixel lower — the user's optical alignment fix */
+            _uninstallBtn.Location = new Point(_installBtn.Right + Ds.S(8), y + 1);
+            _uninstallBtn.Size = new Size(bw, usz.Height);
             _closeBtn.Location = new Point(w - x - _closeBtn.GetPreferredSize(Size.Empty).Width, y);
             _closeBtn.Size = _closeBtn.GetPreferredSize(Size.Empty);
 
@@ -1265,7 +1290,7 @@ namespace EffectsFinder
             /* header block sits between the title bar and the list — painted here
                because it is static text (cheaper than three more labels) */
             int y = Ds.S(46) + Ds.S(20);
-            using (Font titleFont = Ds.Sans(16f, true))
+            using (Font titleFont = Ds.Sans(13.5f, true))
             using (Font bannerFont = Ds.Sans(11f, false))
             using (Font pathFont = Ds.Mono(11f))
             {
@@ -1276,10 +1301,12 @@ namespace EffectsFinder
 
                 if (_pluginMissing)
                 {
+                    /* flat field + 1px border (no filled inset — the plugin theme
+                       is one field with separators) */
                     using (GraphicsPath p = new GraphicsPath())
                     {
-                        Ds.Round(p, new Rectangle(x, y, w, Ds.S(30)), Ds.S(8));
-                        using (SolidBrush b = new SolidBrush(Ds.BgInset)) { g.FillPath(b, p); }
+                        Ds.Round(p, new Rectangle(x, y, w, Ds.S(30)), Ds.S(5));
+                        using (Pen pen = new Pen(Ds.Border)) { g.DrawPath(pen, p); }
                     }
                     TextRenderer.DrawText(g,
                         "The Effects Finder plugin was not found — the commands will only work after the plugin is installed.",
@@ -1291,6 +1318,17 @@ namespace EffectsFinder
                 TextRenderer.DrawText(g, Installer.CommandsDir(), pathFont,
                     new Rectangle(x, y, w, Ds.S(18)), Ds.TextMuted,
                     TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+            }
+
+            /* the plugin's separators: a line above the list (.list border-top)
+               and above the status line (.status border-top) */
+            using (Pen pen = new Pen(Ds.Border))
+            {
+                g.DrawLine(pen, 0, _list.Top - Ds.S(8), Width, _list.Top - Ds.S(8));
+            }
+            using (Pen pen = new Pen(Ds.BorderStatus))
+            {
+                g.DrawLine(pen, 0, _status.Top - Ds.S(6), Width, _status.Top - Ds.S(6));
             }
 
             base.OnPaint(e);
