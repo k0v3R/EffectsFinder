@@ -1,0 +1,210 @@
+/*
+ * Effects Finder — theme in the style of the Premiere Pro search.
+ * The window has no layered backgrounds: one dark #191919 field with a 5px
+ * corner radius — the radius is applied by the native shell (SetWindowRgn),
+ * CSS paints no background shapes. The list has no rounded corners. Settings
+ * live in the dockable panel (panel.html), not in the window.
+ */
+
+:root {
+  --field: #191919;        /* the whole window is a single dark field */
+  --text: #b4b4b4;         /* main list font */
+  --icon: #a9a9a9;         /* icons at rest */
+  --icon-hover: #cfcfcf;   /* icons on hover */
+  --icon-active: #d2d2d2;  /* pressed/filled star */
+  --row-hover: #333335;
+  --hl: rgba(0, 92, 200, 0.26);       /* highlighted row — Premiere accent */
+  --hl-border: rgba(0, 92, 200, 0.5);
+  --accent: #005cc8;
+  --dim: #8a8a8a;
+  --faint: #6a6a6a;
+  --err: #f14c4c;
+  --ok: #3fb950;
+  --busy: #d9b25c;
+  --demo: #b08ad0;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body { height: 100%; }
+
+body {
+  background: var(--field);
+  color: var(--text);
+  font: 12px/1.35 "Segoe UI", -apple-system, "Helvetica Neue", Arial, sans-serif;
+  overflow: hidden;
+}
+
+#app { display: flex; flex-direction: column; height: 100%; position: relative; }
+
+/* ---------- search bar ---------- */
+
+.bar {
+  display: flex;
+  align-items: center;
+  flex: none;
+  height: 37px; /* 37 + margins 4×2 = 45 — the whole bar; its height does not depend on text */
+  margin: 4px;
+  padding: 0 5px 0 9px;
+  background: var(--field);
+  border-radius: 5px;
+}
+
+/* Lead icon: magnifier in search mode, backtick in command mode (click toggles). */
+.lead {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  color: var(--icon);
+  margin-right: 7px;
+  cursor: pointer;
+}
+.lead svg { width: 18px; height: 18px; display: block; }
+.lead:hover { color: var(--icon-hover); }
+.lead:active { color: var(--icon-active); }
+.lead .lead-cmd { display: none; }
+#app.cmdmode .lead .lead-cmd { display: block; }
+#app.cmdmode .lead .lead-mag { display: none; }
+
+#search {
+  flex: 1;
+  min-width: 30px;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: var(--text); /* query text — #b4b4b4, same as the list font */
+  font-size: 13.5px;
+  padding: 6px 0;
+  font-family: inherit;
+}
+#search::placeholder { color: #7a7a80; }
+
+.icon {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: none;
+  color: var(--icon);
+  cursor: pointer;
+  padding: 4px;
+  border-radius: 4px;
+}
+.icon svg { width: 18px; height: 18px; display: block; fill: currentColor; }
+.icon:hover { color: var(--icon-hover); }
+.icon:active { color: var(--icon-active); }
+
+/* The star is outline-only; the fill appears in favorites mode. */
+.favbtn svg { fill: none; }
+.favbtn svg path { fill: none; stroke: currentColor; }
+.favbtn:hover { color: var(--icon-hover); }
+.favbtn.on { color: var(--icon-active); }
+.favbtn.on svg path { fill: currentColor; stroke: currentColor; }
+
+#clearInputBtn { display: none; }
+#clearInputBtn svg { width: 16px; height: 16px; }
+body.shell #app.typing #favBtn { display: none !important; }
+body.shell #app.typing #clearInputBtn { display: inline-flex; }
+
+/* ---------- list ---------- */
+
+.list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 0 4px 6px;
+  border-top: 1px solid #2e2e31;
+  /* Nothing in the list is selectable by mouse — it is a menu, not text. */
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.list::-webkit-scrollbar { width: 8px; }
+.list::-webkit-scrollbar-track { background: transparent; }
+.list::-webkit-scrollbar-thumb { background: #3c3c40; border-radius: 4px; border: 2px solid var(--field); }
+
+.group + .group { margin-top: 3px; }
+
+.ghead {
+  display: flex;
+  align-items: center;
+  color: #7b7b83;
+  font-size: 9.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  padding: 7px 6px 3px;
+}
+.gcount { margin-left: 5px; color: #5a5a62; font-size: 9.5px; }
+
+.row {
+  display: flex;
+  align-items: center;
+  padding: 5px 6px;
+  border-radius: 3px;
+  cursor: default;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.row:hover { background: var(--row-hover); }
+.row.hl { background: var(--hl); outline: 1px solid var(--hl-border); }
+
+.star {
+  flex: none;
+  color: var(--icon); /* like the bar star: at rest #a9a9a9 */
+  margin-left: 6px;
+  cursor: pointer;
+  font-size: 11px;
+  width: 12px;
+  text-align: center;
+}
+.star:hover { color: var(--icon-hover); /* hover #cfcfcf */ }
+.star.on { color: var(--icon-active); /* favorites #d2d2d2, like the active bar star */ }
+
+.name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12.5px;
+  color: var(--text);
+}
+.name b { color: var(--accent); font-weight: 600; } /* matched letters — Premiere Pro accent */
+
+/* Kind badges (vfx/afx/vtr/atr) are not shown in the list. */
+
+.empty {
+  color: var(--dim);
+  padding: 14px 10px 16px;
+  text-align: center;
+  line-height: 1.6;
+  font-size: 12px;
+}
+.dim { opacity: 0.7; }
+
+/* ---------- status message (panel only, hidden in the window) ---------- */
+
+.status {
+  flex: none;
+  padding: 4px 8px;
+  font-size: 10.5px;
+  color: var(--dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border-top: 1px solid #333;
+}
+.status.ok { color: var(--ok); }
+.status.err { color: var(--err); }
+.status.busy { color: var(--busy); }
+
+/* ---------- shell window (WebView2) ---------- */
+
+body.shell #app {
+  /* The frameless window is one field; the corner radius is applied by the native shell. */
+  background: var(--field);
+  border: 1px solid #303030;
+  border-radius: 5px;
+  overflow: hidden;
+}
+
+body.shell .list { border-top: 1px solid #2b2b2e; }

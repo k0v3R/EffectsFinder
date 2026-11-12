@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ExtensionManifest Version="7.0" ExtensionBundleId="com.effectsfinder" ExtensionBundleVersion="0.8.6" ExtensionBundleName="Effects Finder">
+  <ExtensionList>
+    <Extension Id="com.effectsfinder.panel" Version="0.8.6"/>
+    <Extension Id="com.effectsfinder.launcher" Version="0.8.6"/>
+  </ExtensionList>
+  <ExecutionEnvironment>
+    <HostList>
+      <Host Name="PPRO" Version="[14.0,99.9]"/>
+    </HostList>
+    <LocaleList>
+      <Locale Code="All"/>
+    </LocaleList>
+    <RequiredRuntimeList>
+      <RequiredRuntime Name="CSXS" Version="9.0"/>
+    </RequiredRuntimeList>
+  </ExecutionEnvironment>
+  <DispatchInfoList>
+
+    <!-- Regular (dockable) panel: the main search UI. -->
+    <Extension Id="com.effectsfinder.panel">
+      <DispatchInfo>
+        <Resources>
+          <MainPath>./panel.html?v=085</MainPath>
+          <ScriptPath>./jsx/ppro.jsx</ScriptPath>
+          <CEFCommandLine>
+            <Parameter>--allow-file-access-from-files</Parameter>
+            <Parameter>--disable-background-timer-throttling</Parameter>
+            <Parameter>--disable-renderer-backgrounding</Parameter>
+            <Parameter>--disable-backgrounding-occluded-windows</Parameter>
+          </CEFCommandLine>
+        </Resources>
+        <Lifecycle>
+          <AutoVisible>true</AutoVisible>
+        </Lifecycle>
+        <UI>
+          <Type>Panel</Type>
+          <Menu>Effects Finder</Menu>
+          <Geometry>
+            <Size>
+              <Height>520</Height>
+              <Width>440</Width>
+            </Size>
+            <MinSize>
+              <Height>220</Height>
+              <Width>300</Width>
+            </MinSize>
+          </Geometry>
+          <Icons/>
+        </UI>
+      </DispatchInfo>
+    </Extension>
+
+
+    <!-- Invisible launcher (1x1, no menu item). Starts together with Premiere:
+         loads the host script, launches the native hotkey helper and serves its
+         file mailbox (see launcher/launcher.js).
+         The flags below keep CEF from falling asleep while Premiere is in the
+         background — otherwise the mailbox timers slow down to ~1 per second. -->
+    <Extension Id="com.effectsfinder.launcher">
+      <DispatchInfo>
+        <Resources>
+          <MainPath>./launcher/index.html?v=085</MainPath>
+          <CEFCommandLine>
+            <Parameter>--disable-background-timer-throttling</Parameter>
+            <Parameter>--disable-renderer-backgrounding</Parameter>
+            <Parameter>--disable-backgrounding-occluded-windows</Parameter>
+          </CEFCommandLine>
+        </Resources>
+        <Lifecycle>
+          <AutoVisible>false</AutoVisible>
+          <StartOn>
+            <Event>com.adobe.csxs.events.ApplicationActivate</Event>
+            <Event>applicationActivate</Event>
+          </StartOn>
+        </Lifecycle>
+        <UI>
+          <Type>Custom</Type>
+          <Geometry>
+            <Size>
+              <Height>1</Height>
+              <Width>1</Width>
+            </Size>
+          </Geometry>
+          <Icons/>
+        </UI>
+      </DispatchInfo>
+    </Extension>
+
+  </DispatchInfoList>
+</ExtensionManifest>

@@ -1,0 +1,861 @@
+# EffectsFinder — handoff: the plugin (current state)
+
+> **Version 0.8.6 (2026-11-12).** Hotkey reliability fixes in
+> `hotkey/EffectsFinderShell.cs` — three bugs behind "activation not on the
+> first press when alternating the two hotkeys" (no hotkey conflict existed;
+> both slots live in one LL hook): (1) pressing the OTHER hotkey while the
+> window is visible and focused now switches the search/command mode instead
+> of hiding the window (`currentCmdMode` in `Toggle`); (2) the autorepeat
+> held flag is released on ANY keyup of the combo key regardless of the
+> modifiers at release time (was stuck when Ctrl was released a moment
+> before Space, and the next combo was swallowed); (3) `HideWindow()` gives
+> the focus back to Premiere (`prevForeground`), so `HotkeyTargetMatches()`
+> no longer drops a press fired immediately after hiding. Version bumped
+> 0.8.5 → 0.8.6 everywhere, including the two stale `0.8.4` leftovers
+> (`jsx/ppro.jsx` version and the `panel.html` versionLine fallback) noted
+> in the 2026-11-10 entry below. Shell selftest green; the 0.8.6 zip built
+> with the same 51-file set (§4).
+> **Version 0.8.5 (working tree).** Split into two files on 2026-11-12: this
+> one briefs the **plugin itself** — shell exe, CEP bundle, host script,
+> search window, panel, bridge/MCP tooling; **docs/HANDOFF-COMMANDS.md**
+> briefs the **command scripts** (`com.effectsfinder/commands/*.jsx`) and
+> the commands-pack installer. The original single-file handoff's §
+> numbering is preserved across both files — every § number lives in
+> exactly one of them, so bare § references stay valid (§2.8–2.12 and
+> §2.14–2.15 now point into HANDOFF-COMMANDS.md). No code changes in this
+> pass. The 0.8.5 zip rebuilt in place on request the same day — **55
+> files**, dist/ not backed up (§4).
+> 2026-11-12 (no bump): the **commands-pack installer** landed (§2.15,
+> HANDOFF-COMMANDS.md); Smart Bins.jsx desc line trimmed (behavior
+> unchanged, 189 tests green) and redeployed hot; dist/ not backed up (§4).
+> 2026-11-11 (no bump): change-audit vs `backups/EffectsFinder-0.8.5.zip` —
+> all 51 backup-scope files byte-identical, no code or docs changes since the
+> 2026-11-10 rebuild; all 12 test suites re-run green the same day; the zip
+> rebuilt in place on request with the same 51-file set (§4). One stale test
+> count fixed (remove-effects 26 → 32, §4/§5).
+> 2026-11-10 (no bump, docs only): the documentation pass — `docs/README.md`
+> cleaned (the changelog wall, the verification battery and the deep command
+> descriptions removed) and split: **`docs/COMMANDS.md`** is new — a short
+> Russian "what each command does" guide (behavior, not internals). No code
+> changes; all 12 test suites re-run green the same day (search 69, commands
+> 34, launcher 33, strings 5, smart-bins 189, auto-bins 73, smart-nest 63,
+> close-gaps 34, remove-effects 32, unnest 62, mcp-server 52, ppro-listkind
+> 20). HANDOFF §5 test counts fixed in the same pass (smart-nest 45 → 63,
+> mcp-server 47 → 52; test-unnest and test-ppro-listkind were missing from
+> the list). The 0.8.5 zip rebuilt the same day on request — **51 files**
+> (§4). Known cosmetic leftovers in code, NOT fixed (missed the 0.8.5 bump,
+> both feed only diagnostics/fallback text): `jsx/ppro.jsx`
+> `version: '0.8.4'` and the `panel.html` `versionLine` fallback `'0.8.4'`.
+> 2026-11-09 (no bump): the premiere-pro-mcp analyses (IsaiahDupree +
+> leancoderkavy) — `docs/PREMIERE-API-NOTES.md` (distilled third-party API
+> knowledge, probe-marked), launcher hardening (startup + periodic stale
+> req/res sweep, additive `ok`/`error` reply envelope; tests 19 → 33), the
+> zero-dependency MCP stdio server `tools/mcp-server.js` over the bridge
+> mailbox (ef_state / ef_effects / ef_run_command / ef_probe; idempotency
+> replay `operationId` + guard `expectSequence`; tests 47) — §2.13. A
+> knowledge-base audit of the implementation fixed 3 findings the same day —
+> the `listKind` empty-enumeration guard in `ppro.jsx` (+ the
+> `tools/test-ppro-listkind.js` suite, 20 tests), the per-clip selection
+> count in the MCP `ef_state` script, and the 180 s `ef_effects` ceiling.
+> The command scripts and the installer of the same days are logged in
+> HANDOFF-COMMANDS.md.
+> 0.8.5 reworks the command-mode
+> UX from a query prefix to a **persistent mode toggle** that behaves like the
+> normal search: clicking the lead icon (magnifier ↔ a long backslash `\` icon,
+> same stroke style) or the `` ` `` key toggles it; an **empty query keeps the
+> bar collapsed** (no auto-list); the query filters commands; commands have
+> their **own favorites and recents** (`state.cmdFavs`/`state.cmdRecents`,
+> prefs.json keys `cmdFavs`/`cmdRecents`, localStorage `eff_cmdfavs`/
+> `eff_cmdrecents`, id format `'cmd\u0001name'` so EFSearch accepts them as
+> favorites/recents boosts). Command sub-modes mirror the effect ones: the
+> star button in command mode = command favorites (`toggleCmdFavMode`, empty →
+> `cmdFavoritesEmpty`), dblclick on the empty input = command recents
+> (`toggleCmdRecentMode`, `renderCommands` resolves ids against
+> `state.commandsList`), command rows have a ☆ (`toggleCmdFavAt`), a successful
+> `runCommand` records `pushCmdRecent`, the panel "Clear recent" clears both
+> recents lists. A **second global hotkey** (default `Ctrl+Alt+Space`,
+> `hotkey2.txt` in `%APPDATA%\EffectsFinder`, shell constant
+> `DefaultHotkey2Text`) opens the window directly in command mode: the low
+> level hook matches both combos, `ShowAtCursor(bool cmdMode)` posts
+> `{"type":"shown","cmd":true}`, the page's `shown` handler calls
+> `toggleCmdMode(true)` after `resetSession()`; the panel got a second
+> capture row (`#hotkeyField2`, `state.captureTarget` 0/1/2,
+> `saveHotkeyText(text, slot)` / `getHotkeyText(slot)` in ppro.jsx write/read
+> `hotkey2.txt`; both take effect after a Premiere restart). The hotkey
+> capture box in the panel is compact now (auto width like the seg buttons).
+> Pressing `` ` `` (the physical key — `ё` on a Russian layout) toggles the
+> mode too and the character **never lands in the input** (keydown
+> `e.code === 'Backquote'` intercepted + an input-event fallback strips
+> `` ` ``/leading `ё` from pasted text). Command mode is a `state.cmdMode`
+> flag, mutually exclusive with favMode/recentMode; Esc exits sub-modes →
+> cmdMode → hides the window; `resetSession()` clears it on show/hide.
+> Dragging by the lead icon still works: the native drag starts only after
+> the cursor moves >4px while held, a still click toggles (§2.6). Prefix
+> queries `` `… `` in the input are no longer possible, but
+> `EFCommands.isCommandQuery/restOfQuery` stay (tests + paste fallback).
+> **0.8.4 (2026-11-06)** makes the UI
+> **English-only** and the command mode **always on**: `js/i18n.js` (EN/RU) →
+> `js/strings.js` (EN, `EFStrings`), the panel Language row and the Commands
+> On/Off toggle are gone, the shell dialogs are English-only
+> (`ReadPrefsLanguage()` deleted), the pref keys `lang`/`commands` are no
+> longer written (stale ones in existing `prefs.json` are ignored — no
+> migration) (§2.7).
+> 0.8.3 added the **command mode**:
+> a query starting with `` ` `` (or `ё` — the same physical key on a Russian
+> layout) searches **commands** instead of effects, a bare `` ` `` lists them
+> all; commands are .jsx files (built-in `<ext>/commands/`, user
+> `%APPDATA%\EffectsFinder\commands\` overriding by name). The built-in
+> commands themselves (Smart Bins, Auto Bins, …) and their history:
+> docs/HANDOFF-COMMANDS.md.
+> 0.8.2 (2026-11-05) promoted the transition work from the beta with three
+> fixes: new multi-clip placement semantics (§2.5), transition-apply
+> performance, and the prefs-clobber guard that made the window position
+> setting stick (§2.5).
+> Language policy (user-set, updated 2026-11-06): the UI is **English-only**
+> (§2.3); `README.md` is Russian.
+> `docs/README.md` is the Russian user/dev documentation; this file
+> (docs/HANDOFF.md) is the English briefing for the plugin; the command
+> scripts have their own briefing in `docs/HANDOFF-COMMANDS.md`.
+
+## 1. What the project is
+
+**EffectsFinder** — a CEP extension + native shell for Adobe Premiere Pro (Windows):
+a popup search bar for effects and transitions on `Ctrl+Space`, styled after the
+native Premiere search. Applies an effect to all selected clips via QE DOM;
+favorites and recents; settings live in a dockable CEP panel.
+
+* Search window: 300×45 at the cursor, expands into a list grouped by kind
+  (`Video effects` → `Video transitions` → `Audio effects` → `Audio transitions`).
+* Dockable panel (`Window → Extensions → Effects Finder`): hotkey, scale 90–150 %,
+  position, cache/recents cleanup.
+* Compatibility: Premiere **2020 (14.0) — 2026 (26.x)**; the window needs the
+  **WebView2 Runtime**; macOS — CEP panel only, the frameless window is
+  Windows-only.
+* ⚠️ Adobe is moving Premiere to UXP (ExtendScript "until September 2026" while
+  CEP keeps working) — a strategic risk for the whole approach.
+* Original author: **k0v3R** (t.me/kOv3R); the original code was 0.7.3.
+
+## 2. Current state — 0.8.0 changes (§2.1–2.4, history) + 0.8.2 transitions (§2.5) + command mode UI (§2.6) + 0.8.4 single-language UI (§2.7) + premiere-pro-mcp adoption (§2.13)
+
+> The command scripts — the Smart Bins / Auto Bins half of §2.6, §2.8 (MOGRT
+> detection fix), §2.9 (Smart Nest), §2.10 (Remove Transitions), §2.11 (Close
+> Gaps), §2.12 (Remove Effects), §2.14 (Unnest) and §2.15 (commands-pack
+> installer exe) — live in **docs/HANDOFF-COMMANDS.md** under their original
+> numbers. §2.13 (bridge hardening, MCP server, API notes) is plugin-side
+> tooling and stays in this file.
+
+### 2.1 Search reworked (`com.effectsfinder/js/search.js`)
+
+* **strict** — the whole query as **one literal substring**, case-insensitive,
+  spaces significant: `"w s"` no longer matches `w` and `s` anywhere
+  (`"w s"` → nothing), `"urbl"` → empty, `"warp st"` → Warp Stabilizer.
+* **quick** — the same literal match **plus word-initials matching**:
+  `ws` → Warp Stabilizer, `gb` → Gaussian Blur, `dtb` → Dip to Black,
+  `bw` → Black & White; `"w s"` also finds Warp Stabilizer (per-word initials).
+* Keyboard-layout correction (`«цфкз»` → `warp`, `«hfpv»` → `«разм»`) works in
+  **both modes**, including on initials (`«цы»` → `ws` → Warp Stabilizer).
+* The old fuzzy subsequence match was **removed**; highlight supports initials
+  (the first letters of words get highlighted).
+* A hint line under the Quick/Strict switch (added in 0.8.0) was removed again
+  in 0.8.2 by user request — see §2.5.
+
+### 2.2 Camera-RAW pseudo-effects hidden
+
+Premiere returns source-settings pseudo-effects through QE though they do not
+exist in the Effects panel and cannot be applied. `filterHidden()` in
+`js/search.js` drops them; `js/main.js` applies it to **both** the cached and the
+fresh list, so no "Refresh effects" is needed after an update.
+
+Patterns (`HIDDEN_PATTERNS`, extend as needed):
+`/source settings/i`, `/development settings/i`, `/raw settings/i`,
+`/^blackmagic raw$/i`. Covers all seven effects from the user's screenshot
+(Sony RAW ×2, PRORes RAW Settings, Blackmagic RAW, Canon Cinema RAW Light,
+ARRIRAW/MXF-ARRIRAW Development Settings) and similar ones (RED R3D, CinemaDNG,
+GoPro CineForm, Nikon N-RAW … if installed).
+
+### 2.3 Language policy (updated 2026-11-06 — UI single-language)
+
+* **UI** — English only, via `js/strings.js` (the former two-language
+  `js/i18n.js` and the panel Language setting were removed at the user's
+  request, see §2.7). Do not reintroduce a `ru` dictionary,
+  a language switch or Russian UI strings.
+* **README.md** — Russian (by user request).
+* **Everything else — English**: comments, `shell.log` and all logs, host error
+  messages (`jsx/ppro.jsx`), test names/output, installer/build script output,
+  `selftest.txt`, this handoff. Shell dialogs (MessageBox) are English-only too.
+* Intentional Russian data (kept): effect names in test/mock fixtures
+  (`tools/test-search.js`, `tools/mock-host.js`) emulate a Russian-locale
+  Premiere; Smart Bins/Auto Bins keyword masks match Russian file names; the
+  command-prefix `ё` mapping (`js/commands.js`) is a feature, not translation.
+
+### 2.4 Documentation and cleanup
+
+* `README.md` restructured to the current state (Russian): installer and "gear"
+  mentions removed, images removed, "What is verified" collapsed to current facts.
+* All comments translated to English (previously Russian).
+* Formatting pitfall fixed: see the BOM rule in §5.
+
+### 2.5 What 0.8.2 changed (the promotion + fixes, 2026-11-05)
+
+Transition support entered the working tree, with the beta's three reported
+problems addressed:
+
+1. **Multi-clip placement redefined (user decision).** With clips selected, a
+   transition now goes to **every edit point the selection touches**: the
+   start and the end of each selected clip, deduped per track (a joint of two
+   adjacent selected clips is one cut). A block of N adjacent clips gets N+1
+   cuts (head of the first + every joint + tail of the last); a single clip
+   gets its start and its end. `EF_adjacentJoint` (the beta's "exactly two
+   adjacent clips → one transition at the joint" rule) was removed and
+   replaced by `EF_cutsFromSelection` (jsx/ppro.jsx); placement/verification
+   reuses the live-tested `EF_cutOnTrack`-shaped cuts + `EF_applyTransitionAtCut`
+   per cut. The `atStart` argument (old Shift+Enter "transition at clip
+   start") is no longer used for transitions; the README documents Enter only.
+   Reply `mode` values: `'edit'` (no selection, playhead path) and
+   `'selection'` (clips selected); new i18n status `statusAppliedSelection`.
+2. **Performance.** The beta blocked the single ExtendScript thread per apply:
+   full prefs-XML read + regex parse on every transition (`EF_prefsTransitionFrames`)
+   → now cached per session (`EF_prefsDurCache`, keyed by wantAudio+fps —
+   Premiere flushes prefs on exit, so the value cannot change while running);
+   fixed `$.sleep(350)` per cut → bounded poll (immediate check, then every
+   ~60 ms up to ~1.2 s, early exit on success); QE track lookups memoized per
+   apply (`qeTrackCache` passed to `EF_applyTransitionAtCut`).
+3. **Positioning (the "window always at cursor" report).** The positioning
+   chain was identical between beta and tree — the real mechanism was a latent
+   clobber in `js/main.js` (~line 940): at window start in shell mode
+   `persistPrefs()` ran even when `loadPrefs` failed, rewriting prefs.json
+   from localStorage defaults (`position:'cursor'`) and pinning the setting.
+   Now the write (and the initial `EFBridge.position` message) happens only
+   when prefs were actually loaded; the shell still re-reads prefs.json on
+   every show (`ApplyPositionMode`), so a skipped write is safe.
+   (Refined in 0.8.4, §2.7: the window now merges **only `favs`/`recents`**
+   into prefs.json and never writes panel-owned keys.)
+
+Also: `EffectsFinderShell.cs` = tree's file + `AppVersion
+"0.8.2"` only; `i18n.js` has the beta statuses and a new
+`statusAppliedSelection`; the beta's ru typo «залокальных» → «залоченных»
+fixed; manifest `?v=182`. Lock handling now exists in the selection path too
+(`skippedLocked`).
+
+Follow-up on the same version (user request, 2026-11-05, no version bump): the
+panel search-precision hint was removed again — `panel.html` `#searchNote`
+(the div plus both wiring lines) and the `searchHint` i18n key (en+ru) are
+gone, so the 0.8.0-era hint from §2.1 no longer exists either. Version strings
+and the manifest `?v=182` cache-buster were deliberately left untouched (user
+decision), so the CEP cache (`%TEMP%\cep_cache`, Premiere closed) was cleared
+after reinstall to guarantee the fresh panel page — do the same for any
+same-version panel change instead of bumping `?v=` (see also §9 pitfall 2).
+
+### 2.6 What 0.8.3 changed — the command mode UI and host plumbing (2026-11-06; the Smart Bins / Auto Bins scripts: HANDOFF-COMMANDS.md §2.6)
+
+> **0.8.5 update (2026-11-07, second pass):** the mode no longer lists
+> commands on an empty query (bar stays collapsed, like the bare search) and
+> it got command-owned favorites/recents plus the second hotkey — see the
+> 0.8.5 summary block at the top of this file. `renderCommands()` now passes
+> `favorites: state.cmdFavs, recents: state.cmdRecents, onlyFavorites:
+> state.cmdFavMode` to EFSearch and has a recents sub-branch; `rowHtml`
+> renders a ☆ for commands; `runCommand` records `pushCmdRecent`. The old
+> "no recents, no favorites for commands (user decision)" rule from 0.8.3 is
+> superseded by the 2026-11-07 request.
+
+> **0.8.5 update (2026-11-07):** the interaction is no longer prefix-based.
+> Command mode is a persistent flag `state.cmdMode` in `main.js`, toggled by
+> clicking the lead icon (`.lead`, now `role="button"` with two SVGs —
+> `.lead-mag`/`.lead-cmd` swapped by `#app.cmdmode` CSS) or by the `` ` `` key
+> (`keydown` on the input, `e.code === 'Backquote'`, `preventDefault` +
+> `e.repeat` guard; an `input`-event fallback strips `` ` ``/leading `ё` from
+> pasted text via `isCommandQuery/restOfQuery`). The backtick never appears
+> in the input. New `toggleCmdMode(force)` mirrors `toggleFavMode`; the three
+> modes are mutually exclusive and use `syncPlaceholder()`. `render()` runs
+> `renderCommands()` on `state.cmdMode || isCommandQuery(query)`, and
+> `renderCommands()` uses the whole query as the filter (there is no prefix
+> anymore). Esc: text → cmdMode → favMode → recentMode → hide. `resetSession()`
+> clears cmdMode (the window always opens in search mode). Drag by the lead
+> icon: mousedown records the point, the native `EFBridge.drag()` fires from
+> `mousemove` only after >4px of movement, so a still click toggles instead.
+
+**Command mode** (user request: commands are found only with a leading `` ` ``
+— "ё в неправильной раскладке"; a bare `` ` `` lists everything; without the
+prefix commands never appear). The mode is **always on** since 0.8.4 (0.8.3
+also had a Commands On/Off toggle — pref `commands` default true, panel block
+`#commandsSeg`, `LS_KEYS.commands` — removed in §2.7):
+
+* `js/commands.js` (Node-tested as `tools/test-commands.js`):
+  `isCommandQuery(q)` — first char `` ` `` or `EFSearch.toEnLayout(char) === '`'`
+  (so `ё`/`Ё` count), `restOfQuery(q)` strips it, and `isShowAllQuery(q)` —
+  the show-all keyword `all`: trimmed, any case, any layout (`фдд` maps to
+  "all" through `EFSearch.toEnLayout`, like the search itself).
+* `js/main.js`: `render()` branches to `renderCommands()` on a command query —
+  **before** the "no database" guard, so commands work even if the effects
+  list failed to load. Commands render as pseudo-items `{k:'cmd', n, desc}`
+  through the normal search engine (kind filter `{cmd:true}`), so
+  layout/initials tolerance works for free; the header uses the `group_cmd`
+  string (strings.js). Command rows are **names only** — no favorite star, no
+  description line (removed by user request 2026-11-06; the host still parses
+  the first `//` line into `desc`, the UI just ignores it) — and commands are
+  never written to favorites/recents.
+* **No command result is rendered anywhere** (user decision 2026-11-06, §7
+  rule 9): `runCommand(item)` → `hostCall('runCommand', [name])`; success
+  hides the window (like apply — `setStatus` returns early under `body.shell`
+  anyway), failure keeps it open with the query intact (demo/browser mode
+  included); `runCommand` sets no status at all. Commands still return
+  `{ok, message}` per the contract — the reply data is just never rendered;
+  the unused keys `statusCommandRun`/`statusCommandDone`/`statusCommandDoneNone`
+  are gone.
+* The command list is fetched once per window show (`refreshPrefs` clears the
+  cache — the user folder may change between shows). The placeholder switches
+  to `commandPlaceholder` in command mode (`syncPlaceholder()`, called by the
+  input handler and the × clear button); since the 2026-11-07 pass its text
+  is `Search commands…` (was `Type a command name…`).
+* **Show-all keyword** (user request 2026-11-08): in command mode the query
+  `all` lists every command. `renderCommands()` runs
+  `EFCommands.isShowAllQuery(rest)` and feeds the engine an empty query —
+  no token matching, the wide 500 limit — while the non-empty input keeps
+  the list open (an empty query still collapses the bar). Works in any case
+  and layout; in the favorites sub-mode `all` shows the whole favorites
+  list, in the recents sub-mode — the recents. Ordinary effect search is
+  untouched: there `all` is just a query (mock check 2026-11-08: 0 of the
+  mock effects match, no list dump).
+* **Host** (`jsx/ppro.jsx`): `listCommands()` reads `<ext>/commands/*.jsx` +
+  `%APPDATA%\EffectsFinder\commands\*.jsx` (created on demand; user overrides
+  built-in by name). `runCommand(name)` reads the file (user first), strips
+  the BOM, wraps the body in `(function(){ … })()` and `eval`s it — the body
+  may use `return`; the result is normalized to `{ok, message}` per contract.
+  Names with path separators/invalid Windows chars are rejected; only these
+  two folders are ever read. The extension path is resolved at **call time**
+  (`EF_extFolder()`, cached: the load-time `$.fileName` capture → standard
+  CEP install locations → the `jsx/ppro.jsx` marker) — see hotfix 1 below.
+
+The built-in command scripts themselves — **Smart Bins** (bins,
+classification, audio cascade, folders, the no-re-sort rule, plugin
+inboxes, tests) and **Auto Bins** — and their deployment:
+**docs/HANDOFF-COMMANDS.md §2.6**.
+
+Live-verification hotfixes for the command mode (2026-11-06, found by probing
+the running Premiere through the bridge mailbox — write `req-<id>.json` into
+`%APPDATA%\EffectsFinder\bridge`, poll `res-<id>.json`):
+
+1. `$.fileName` is **not** the script path when `ppro.jsx` loads via
+   `<ScriptPath>` → the load-time-captured `EF_EXT_FOLDER` was empty and
+   `listCommands` returned zero built-ins. Fix: the call-time resolver
+   `EF_extFolder()` (see the host bullet above).
+2. ExtendScript is **ES3**: `short` is a reserved word and `{ short: … }` in
+   an object literal is a parse error ("Illegal use of reserved word").
+   Browser syntax checks (`node --check`, `new Function`) do NOT catch ES3
+   reserved-word properties — rename such properties (`isShort`).
+3. **ProjectItem has no `move()` and no `moveToBin()` on Premiere 26.2.2** —
+   the move API is **`projectItem.moveBin(bin)`** (found via
+   `item.reflect.methods`, which is the reliable way to discover what really
+   exists). `createBin` is on ProjectItem (any item), `isAdjustmentLayer()`
+   exists natively and is used by Smart Bins.
+4. **Live find (user report): the command list rendered "Smart%20Bins"** —
+   ExtendScript `File.name` is the last element of the URI, so a space comes
+   back as `%20` (invisible while the only command file was `Organize.jsx`).
+   Fix: `EF_collectCommands` decodes the name with `File.decode()` before
+   stripping `.jsx`; `runCommand` needs no change (it receives the decoded
+   name and decoding a decoded name is a no-op). The command list itself was
+   verified live end-to-end by the user (names rendered, only
+   percent-encoded).
+
+### 2.7 What 0.8.4 changed (UI single-language + commands always on, 2026-11-06)
+
+* **Russian UI removed entirely**: `js/i18n.js` (two-language EN/RU table)
+  → **`js/strings.js`** (English-only, global `EFStrings`, same
+  `t(key, params)` API; keys `settingsLanguage`, `settingsCommands`, `cmdOn`,
+  `cmdOff` deleted). `tools/test-i18n.js` → `tools/test-strings.js`
+  (5 tests: `{0}` substitution + every `t('key')` used by `main.js`/
+  `panel.html` must exist in the table).
+* **Language setting removed**: the panel block `#langSeg`/`lblLanguage`,
+  `setLanguage()`, `LS_KEYS.lang` (`eff_lang`), the `lang` key in prefs
+  payloads (window `persistPrefs`, the panel mock, the `tools/mock-host.js`
+  `--lang` flag). Stale `lang`/`commands` keys in existing `prefs.json`
+  files are ignored by `applyPrefs` — no migration (user rule).
+* **Commands toggle removed**: the pref `commands`, the panel block
+  `#commandsSeg`, `state.commands`, `LS_KEYS.commands` (`eff_commands`) are
+  gone. The `` ` ``/`ё` prefix always opens the command list
+  (`render()`/`syncPlaceholder()` check only `EFCommands.isCommandQuery`).
+* **Shell** (`EffectsFinderShell.cs`): both MessageBox dialogs are
+  English-only, `ReadPrefsLanguage()` deleted. `launcher/index.html`
+  `lang="ru"` → `lang="en"`.
+* Version bump 0.8.4 per the §6 checklist (cs, manifest + `?v=184`, panel
+  fallback, `ppro.jsx` version, `build-zxp.ps1` default); exe rebuilt,
+  `--selftest` passed, all suites green (5+23+69+19+146+62); backup
+  `backups/EffectsFinder-0.8.4.zip` (root `effectsfinder_src/`, 37 files)
+  made on explicit user request; installed to the user CEP extensions
+  location (the running old shell was stopped first — its exe is locked
+  while Premiere runs). One full Premiere restart loads the new `ppro.jsx`,
+  pages and exe.
+
+Hotfixes for 0.8.4 (2026-11-07, user report: "position/scale settings and the
+Telegram link do not work"; no version bump):
+
+* **Diagnosed live through CEP DevTools** (`http://localhost:8088`, the
+  `.debug` port; probes via Runtime.evaluate): the panel page, its handlers
+  and the host were healthy, and a synthetic click on a position button saved
+  prefs.json correctly. The user's failing clicks had landed in the
+  01:33–01:36 sessions where the host script was not yet up after three quick
+  Premiere restarts (shell.log: `db error … EvalScript error`) — and
+  `savePrefsPatch` swallowed that failure silently.
+* **`savePrefsPatch` stays silent on failures** — an error note was briefly
+  added and removed the same day at the user's request (2026-11-07: "не надо
+  выводить никакие ошибки"). Consistent with §7 rule 9: no error/status
+  output anywhere, even for failed settings saves.
+* **Telegram author link fixed**: the code checked
+  `window.cep.openURLInDefaultBrowser` (does not exist — the API lives on
+  **`window.cep.util`**) and fell back to `createProcess('explorer.exe', url)`,
+  which cannot launch system executables on this machine (err=3 even with the
+  `C:\Windows\explorer.exe` full path; only the extension's own exe works —
+  that is why the launcher's createProcess call is fine). Verified live on
+  26.2.2: `cep.util.openURLInDefaultBrowser(url)` → `{err:0}` and the browser
+  opens. openTelegram now uses it; `window.open` stays the last resort.
+* **Prefs clobber fixed in the window** (`js/main.js` `persistPrefs`): it used
+  to replace the whole prefs.json with the window's (possibly stale) state —
+  scale/position/strict could silently revert panel changes made after the
+  window's last refresh (while the host is down, refreshPrefs fails and the
+  state stays default). Now the window loads the current file, merges **only
+  `favs`/`recents`** (the keys it owns) and saves; scale/position/search mode
+  are panel-owned and never written by the window. The localStorage mirror
+  (all keys) is unchanged.
+* Same-version page change → per the §2.5 convention `?v=` stays 184; after
+  Premiere is closed, clear
+  `%TEMP%\cep_cache\PPRO_26.2.2_com.effectsfinder.panel` (+ `.launcher`) and
+  `%APPDATA%\EffectsFinder\WebView2` so the fixed panel/window pages load.
+
+### 2.8–2.12, 2.14–2.15 — the command scripts (moved)
+
+Briefed in **docs/HANDOFF-COMMANDS.md** under the original numbers: §2.8
+MOGRT detection fix, §2.9 Smart Nest, §2.10 Remove Transitions, §2.11 Close
+Gaps, §2.12 Remove Effects, §2.14 Unnest, §2.15 commands-pack installer exe.
+
+### 2.13 premiere-pro-mcp adoption: API notes, bridge hardening, MCP server (no version bump, 2026-11-09)
+
+* Analyzed [IsaiahDupree/premiere-pro-mcp](https://github.com/IsaiahDupree/premiere-pro-mcp)
+  (MIT, TypeScript): an MCP server driving Premiere through **the same
+  transport shape as our bridge mailbox** (`cmd_<id>.jsx`/`res_<id>.json` in a
+  temp dir, CEP poller, `evalScript`, QE DOM, ES3). Their CEP side is weaker
+  than ours (200 ms poll, no heartbeat, no throttling mitigation) — the
+  architecture is confirmed, not adopted.
+* **`docs/PREMIERE-API-NOTES.md`** (new): the distilled third-party API
+  knowledge — QE DOM method tables, effect match names, transition names,
+  blend modes, keyframe interpolation codes, gotchas, CEP-vs-UXP context for
+  the §8 strategic risk — everything unverified marked "needs live probe on
+  26.2.2", everything we probed carries a `§` reference.
+* **Bridge hardening** (`com.effectsfinder/launcher/launcher.js`):
+  - startup sweep deletes every leftover `req-*.json`/`res-*.json` (a stray
+    req would otherwise be EXECUTED on the next Premiere start — it used to
+    be manual cleanup per the probe workflow);
+  - an age-gated periodic sweep (every 200 ticks ≈ 10 s, threshold 10 min —
+    the same threshold the shell's own `CleanStaleResponses` uses);
+  - the reply envelope is now `{id, result, ok[, error]}` — additive: the
+    shell reads `result` only, `ok:false` flags `EvalScript error` strings
+    (the CEP sentinel) for programmatic mailbox clients;
+  - `state.swept` counter for observability.
+  Tests: `tools/test-launcher.js` 19 → **33/33**. Deployed to the installed
+  extension (identical copy); the running Premiere keeps the old launcher in
+  memory until one full restart (the launcher page cache is cleared per §9
+  pitfall 2).
+* **MCP server** (`tools/mcp-server.js`, zero-dependency, ~370 lines): a
+  minimal MCP stdio server (newline-delimited JSON-RPC: initialize / ping /
+  tools/list / tools/call) that exposes the mailbox to MCP clients:
+  - `ef_state` — read-only snapshot (app version, project, active sequence,
+    playhead; standalone ES3 script with hand-built JSON);
+  - `ef_effects` — `listKind` names for vfx/afx/vtr/atr (cold cache can take
+    tens of seconds);
+  - `ef_run_command` — `runCommand` by name (MUTATING, description says ask
+    first);
+  - `ef_probe` — arbitrary ES3 ExtendScript (MUTATING, the probed-recipe
+    discipline).
+  Guards adopted from premiere-pro-mcp: 500 KB script cap, `System.callSystem`
+  block, 30 s response timeout with a structured error; the launcher
+  heartbeat (`launcher-alive.txt`, ≤5 min old) is checked before every
+  command. Env: `EF_BRIDGE_DIR`, `EF_TIMEOUT_MS`. The server serializes
+  requests, never writes logs to stdout.
+  Tests: `tools/test-mcp-server.js` — **29/29**. Live smoke: initialize →
+  tools/list → `ef_state` over stdio returned the real project/sequence data
+  (this smoke caught and fixed a `var`-closure bug that answered every
+  request with the last message — per-line capture now).
+  Hardened the same day (leancoderkavy adoption, §7 of the notes): mutating
+  tools accept an optional `operationId` (idempotency replay — completed
+  results cached in an LRU with cap 256, a repeat returns `replayed:true`
+  without dispatching; pre-dispatch refusals are NOT cached, so a retry
+  re-evaluates) and `expectSequence` (an exact active-sequence check via a
+  read-only state probe before dispatch; a mismatch refuses with a structured
+  error and nothing is executed — the "probe went to the wrong sequence"
+  guard, HANDOFF-COMMANDS.md §2.9 gotcha class). Tests 29 → **47/47**; live smoke
+  verified replay and the mismatch refusal against the running Premiere.
+  Audit 2026-11-09 (implementation vs the knowledge base; 3 findings fixed):
+  - `listKind` no longer caches an EMPTY enumeration as a fresh database
+    (`ppro.jsx`; the leancoderkavy empty-`getVideoTransitionList()` report
+    would otherwise wipe the kind from the search — the refusal leaves the
+    stale cache and the version stamp untouched). New suite
+    `tools/test-ppro-listkind.js` — **20/20** (ppro.jsx loaded into Node
+    with Premiere stubs; unknown kinds refused too — they used to cache a
+    `db-<kind>.json` with `[]`);
+  - the MCP `ef_state` selection is counted per clip with `isSelected()`
+    (`seq.selection` READ throws on 26.2.2 — the field silently reported 0);
+  - `ef_effects` waits up to 180 s (`EFFECTS_TIMEOUT_MS`, the shell's own
+    per-request ceiling) — a cold QE run takes ~60 s vs the 30 s default;
+    `sendCommand` gained a per-call `timeoutMs` override. mcp-server tests
+    47 → **52/52**.
+* Connecting the server to an MCP client (ZCode/Claude Desktop), on request:
+  point it at the Photoshop-bundled node (node is not on PATH):
+
+  ```json
+  {
+    "mcpServers": {
+      "effectsfinder": {
+        "command": "C:\\Program Files\\Adobe\\Adobe Photoshop 2026\\node.exe",
+        "args": ["D:\\AIAPPS\\ZCode\\EffectsFinder\\tools\\mcp-server.js"]
+      }
+    }
+  }
+  ```
+
+## 3. Architecture (core unchanged since 1.7.x)
+
+```
+Ctrl+Space (only while Premiere or the search window itself is active)
+   └─ EffectsFinderShell.exe  (C#/WinForms/WebView2, borderless TopMost window)
+        ├─ WH_KEYBOARD_LL hook (pid cache 5 s; passes the combo through elsewhere)
+        ├─ loads index.html?shell=1&v=<AppVersion>
+        └─ $._EFF_.apply(...) ── file mailbox (%APPDATA%\EffectsFinder) ──> CEP launcher ──> ExtendScript in Premiere
+                                                                                   └─ QE DOM: addVideoEffect / addTransition
+```
+
+* **Shell** (`hotkey/EffectsFinderShell.cs`, ~1560 lines): window, hotkey,
+  WebView2. Key behaviors:
+  * show at cursor / center / custom; `suppressDeactivateUntil` = 700 ms guard
+    against the WebView2 warm-up self-closing; `IsMouseButtonPhysicallyDown()`
+    tells a real outside click (point of 0.7.9: closes it even within those 700 ms);
+  * `pendingShow`: a `Ctrl+Space` press before WebView2 is ready is remembered and
+    shown on `NavigationCompleted` (15 s safety net);
+  * `shell.log` in `%APPDATA%\EffectsFinder` — English lines now.
+* **CEP bundle** (`com.effectsfinder/`): manifest with two extensions —
+  dockable **panel** (`panel.html`) and invisible **launcher**
+  (`launcher/launcher.js`, `launcher/index.html`): launches the shell via
+  `cep.process.createProcess` (up to 5 retries at Premiere startup), serves the
+  file mailbox (req-/res-`<id>`.json, poll 50 ms, response pump 25 ms), heartbeat
+  `launcher-alive.txt`, CEF flags against background throttling in the manifest.
+* **Host script** (`jsx/ppro.jsx`, `$._EFF_`): per-kind cache
+  (`db-<kind>.json`, stamp `db-app.txt` = Premiere version; a stale cache is
+  returned with `stale:true` and silently rebuilt by the page), `listKind`,
+  `getDatabase`, `loadPrefs`/`savePrefs`, `hotkey.txt`/`hotkey2.txt` (slot
+  param), `apply` via QE DOM
+  (an unknown name comes back as an object without a name — check it, otherwise
+  Cross Dissolve is applied silently), result verification by component/transition
+  counts (presence, not rendered output — notes §7 #735), `diagnostics`,
+  commands (`listCommands`/`runCommand`, §2.6).
+* **Nothing is ever written into the extension folder at runtime** (the ZXP
+  signature is verified on every Premiere 26.x start). All mutable state lives in
+  `%APPDATA%\EffectsFinder`: `prefs.json` (now with `cmdFavs`/`cmdRecents`),
+  `hotkey.txt`, `hotkey-active.txt`, `hotkey2.txt`, `hotkey2-active.txt`,
+  `shell.json`, `shell.log`, `db-*.json`, the WebView2 profile, `bridge/` and
+  the user command folder `commands/`.
+
+## 4. File map (current)
+
+```
+docs/README.md                        Russian user/dev documentation (stays Russian); cleaned &
+                                      split on 2026-11-10 (changelog wall, verification battery and
+                                      deep command descriptions removed — see docs/COMMANDS.md)
+docs/COMMANDS.md                      Russian short "what each command does" guide (2026-11-10,
+                                      split out of README; behavior only, no internals)
+docs/HANDOFF.md                       the plugin half of the English handoff (this file) — moved
+                                      from the root into docs/ on 2026-11-08, split into two files
+                                      2026-11-12 (the command-script half: docs/HANDOFF-COMMANDS.md)
+docs/HANDOFF-COMMANDS.md              the command-scripts half of the English handoff — the built-in
+                                      commands/*.jsx with their live-probed recipes, tests, deployment
+                                      and the commands-pack installer (2026-11-12)
+docs/PREMIERE-API-NOTES.md            Premiere API reference distilled from the premiere-pro-mcp
+                                      research (third-party knowledge, probe-marked; QE track-item
+                                      methods, match names, gotchas, CEP-vs-UXP, bridge ideas)
+backups/EffectsFinder-0.8.5.zip        0.8.5 snapshot, rebuilt in place 2026-11-12 (55 files, dist/ not backed up; latest
+                                      contents: the handoff split — docs/HANDOFF-COMMANDS.md
+                                      added (the command-script briefing), docs/HANDOFF.md
+                                      reworked to the plugin half, docs/README.md +
+                                      docs/PREMIERE-API-NOTES.md cross-references
+                                      re-pointed; before that the commands-pack installer SOURCES —
+                                      scripts/CommandsInstaller.cs + .manifest +
+                                      build-commands-installer.ps1 (the built exe
+                                      lives in dist/ and is deliberately not backed
+                                      up), English UI,
+                                      no version anywhere, expandable rows; the Smart
+                                      Bins desc line without sub-folder enumerations;
+                                      before that the Smart Bins `matte`/`матте` graphics keyword;
+                                      before that the hetpatel-11 batch: docs/PREMIERE-API-NOTES.md
+                                      §8 field reports + the Remove Effects gapped-track fix (QE clip
+                                      found by start.ticks, 32-test suite, live e2e net zero) +
+                                      the COMMANDS.md entry;
+                                      earlier contents: docs restructure (docs/COMMANDS.md),
+                                      Smart Bins сфх token +
+                                      `3. Audio Extracted` sub-bin + `перебивка` keyword +
+                                      Smart Nest inbox rule, 189-test suite, refreshed
+                                      docs; before that: commands/Unnest.jsx + tools/test-unnest.js,
+                                      the audit fixes (the listKind
+                                      empty-enumeration guard in ppro.jsx, the per-clip ef_state
+                                      selection and the 180 s ef_effects ceiling in the MCP server),
+                                      docs/PREMIERE-API-NOTES.md,
+                                      Close Gaps.jsx + Remove Effects.jsx with their mock suites, the MCP
+                                      server tools/mcp-server.js + test-mcp-server.js, hardened launcher.js;
+                                      command-mode toggle + cmd favs/recents + second hotkey, mogrt
+                                      detection fix, Smart Nest command, the "all" show-all keyword,
+                                      Clear Markers removed, Remove Transitions command, docs/ layout)
+backups/EffectsFinder-0.8.4.zip        0.8.4 snapshot, 2026-11-06 (37 files; single-language UI, commands
+                                      always on, strings.js/test-strings.js, exe + ?v=184)
+backups/EffectsFinder-0.7.3..0.8.3.zip  history; 0.7.9.zip also contains the removed installer source
+premiereproject/                        test Premiere project for live checks — not part of the extension
+com.effectsfinder/
+  CSXS/manifest.xml                   panel (dockable) + launcher (invisible); versions and ?v=185
+  index.html                          search-window page
+  panel.html                          dockable settings panel (inline script)
+  css/style.css                       dark theme
+  js/CSInterface.js                   Adobe CEP bridge (third-party; do not edit)
+  js/bridge.js                        transport: CEP evalScript or shell messages
+  js/strings.js                       EN UI strings (English only — no i18n)
+  js/search.js                        search + grouping + hidden pseudo-effects filter (Node-tested)
+  js/commands.js                      command-mode prefix detection (` / ё) (Node-tested)
+  js/main.js                          window logic: rendering, favorites, recents, sizing, filter wiring
+  commands/Smart Bins.jsx             built-in command: sort into numbered category bins with
+                                      service sub-bins (Graphics/Other) and name-mask audio
+                                      routing, MotionBro/Smart Nest/MGT-media inboxes (UTF-8 with BOM!)
+  commands/Auto Bins.jsx              built-in command: sort by extensions, unnumbered bins (UTF-8 with BOM!)
+  commands/Smart Nest.jsx             built-in command: per-clip nesting into own named nests
+                                      collected in a "Smart Nest" bin (UTF-8 with BOM!)
+  commands/Remove Transitions.jsx     built-in command: remove transitions touching the
+                                      selection, per track (UTF-8 with BOM!)
+  commands/Close Gaps.jsx             built-in command: close the gaps between clips on the
+                                      selected tracks (UTF-8 with BOM!)
+  commands/Remove Effects.jsx         built-in command: strip injected effects from the selected
+                                      clips, fixed components survive (UTF-8 with BOM!)
+  commands/Unnest.jsx                 built-in command: dissolve selected nested-sequence clips
+                                      back into their component clips in place — the Smart Nest
+                                      inverse (§2.14; silent-fidelity rebuild per user decision;
+                                      UTF-8 with BOM!)
+  jsx/ppro.jsx                        ExtendScript host: QE DOM, apply, list cache, prefs, listCommands/runCommand
+  launcher/index.html, launcher.js    1×1 invisible launcher page + file mailbox
+  hotkey/EffectsFinderShell.exe       built shell (rebuild after .cs edits!)
+  hotkey/Microsoft.Web.WebView2.*.dll WebView2 SDK (BSD-3) + loader
+hotkey/EffectsFinderShell.cs          shell source (C#)
+scripts/build-hotkey.ps1              build the shell (csc + WebView2 SDK from NuGet; --selftest)
+scripts/build-zxp.ps1                 build a signed ZXP (ZXPSignCmd; default version 0.8.5)
+scripts/build-commands-installer.ps1  build dist\EffectsFinder-Commands.exe (embeds commands/*.jsx,
+                                      csc; §2.15)
+scripts/CommandsInstaller.cs          commands-pack installer source (GUI + --install/--uninstall CLI)
+scripts/install.ps1, uninstall.ps1    install / remove (PlayerDebugMode, copy to %APPDATA%\Adobe\CEP\extensions)
+scripts/uninstall-complete.ps1        complete uninstall: every install location (incl. machine-level
+                                      signed copies, self-elevates via UAC), the data dir, CEP
+                                      caches/logs, tab entries in the Premiere workspace layouts
+tools/test-search.js                  search/grouping/hidden-filter tests — 69
+tools/test-commands.js                command-mode tests (prefix, filtering, layout, "all") — 34
+tools/test-launcher.js                launcher mailbox tests (sweep, envelope) — 33
+tools/test-strings.js                 UI strings tests (substitution + used keys) — 5
+tools/test-smart-bins.js              Smart Bins tests (mock Premiere project) — 189
+tools/test-auto-bins.js               Auto Bins tests (mock Premiere project) — 73
+tools/test-smart-nest.js              Smart Nest tests (mock of the live-probed nest recipe,
+                                      incl. the linked-pair half-selection cases) — 63
+tools/test-close-gaps.js              Close Gaps tests (mock of the live-probed move recipe) — 34
+tools/test-remove-effects.js          Remove Effects tests (mock of the live-probed QE recipe) — 32
+tools/test-unnest.js                  Unnest tests (mock of the live-probed dissolve recipe,
+                                      incl. the UI-nest video-only case) — 62
+tools/test-mcp-server.js              MCP server tests (bridge client, JSON-RPC, replay, guard) — 52
+tools/test-ppro-listkind.js           host listKind cache tests (ppro.jsx in Node with stubs) — 20
+tools/mcp-server.js                   zero-dependency MCP stdio server over the bridge mailbox (§2.13)
+tools/mock-host.js                    Premiere mock for UI checks without Premiere
+```
+
+## 5. Build, install, verify
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\build-hotkey.ps1              # rebuild the exe
+powershell -ExecutionPolicy Bypass -File scripts\build-hotkey.ps1 --selftest   # GUI self-test → selftest.txt + shell-selftest.png
+powershell -ExecutionPolicy Bypass -File scripts\build-commands-installer.ps1  # dist\EffectsFinder-Commands.exe (§2.15)
+node tools\test-search.js      # 69 tests
+node tools\test-commands.js    # 34 tests (incl. the "all" show-all keyword)
+node tools\test-launcher.js    # 33 tests (mailbox, sweep, reply envelope)
+node tools\test-strings.js     # 5 tests
+node tools\test-smart-bins.js  # 189 tests (Smart Bins on a mock Premiere project)
+node tools\test-auto-bins.js   # 73 tests (Auto Bins on a mock Premiere project)
+node tools\test-smart-nest.js  # 63 tests (Smart Nest on a mock of the probed recipe)
+node tools\test-close-gaps.js  # 34 tests (Close Gaps on a mock of the probed recipe)
+node tools\test-remove-effects.js  # 32 tests (Remove Effects on a mock of the probed recipe)
+node tools\test-unnest.js      # 62 tests (Unnest on a mock of the probed dissolve recipe)
+node tools\test-mcp-server.js  # 52 tests (MCP bridge client, JSON-RPC, replay, guard)
+node tools\test-ppro-listkind.js  # 20 tests (host listKind cache, ppro.jsx in Node with stubs)
+powershell -ExecutionPolicy Bypass -File scripts\install.ps1                   # install
+powershell -ExecutionPolicy Bypass -File scripts\uninstall.ps1 [-Purge]        # remove (user location)
+powershell -ExecutionPolicy Bypass -File scripts\uninstall-complete.ps1        # remove everything incl. machine-level
+                                                                               #   copies, data, CEP caches/logs, layout tabs;
+                                                                               #   -WhatIf previews, -ClearMediaCache/-DisableDebugMode
+                                                                               #   optional; run again after closing Premiere if
+                                                                               #   the layout step was skipped
+```
+
+⚠️ **BOM rule (bites every time):** `scripts/*.ps1`, `hotkey/EffectsFinderShell.cs`,
+`scripts/CommandsInstaller.cs`,
+`com.effectsfinder/jsx/ppro.jsx` and `com.effectsfinder/commands/*.jsx` must be
+**UTF-8 with BOM**. Windows
+PowerShell 5.1, csc and ExtendScript read a BOM-less file as ANSI: Cyrillic and
+em-dashes break the `.ps1` parser, and Russian text in the exe/jsx becomes
+mojibake (Smart Bins.jsx / Auto Bins.jsx carry Russian keyword literals). Editing tools write
+without BOM — after every edit check the first
+three bytes (`EF BB BF`) and restore the BOM.
+
+Syntax checks before packaging: `node --check` for every `js`; `ppro.jsx` and
+`commands/*.jsx` via
+temporary `.js` copies; the `panel.html` inline script extracted separately; the
+manifest XML via `python -c "import xml.etree.ElementTree as ET; ET.parse(...)"`.
+
+After `EffectsFinderShell.cs` changes the exe **must** be rebuilt; after JS/JSX/
+manifest changes the installed extension must be updated and Premiere restarted.
+The `?v=NNN` cache-buster in the manifest (NNN = version without dots) is what
+makes CEP pick up new pages.
+
+## 6. Version bump checklist
+
+**A version bump happens only on explicit user request** (user-set rule,
+2026-11-07 — never bump proactively). Ordinary changes and fixes ship as
+"no version bump" follow-ups (the 0.8.2–0.8.4 pattern); a same-version page
+change clears the CEP/WebView2 caches instead of touching `?v=` (§9 pitfall 2).
+When the user does request a bump, the version lives in these places:
+
+| File | What to change |
+|---|---|
+| `hotkey/EffectsFinderShell.cs:34` | `AppVersion` (also drives the shell page `?v=`) |
+| `com.effectsfinder/CSXS/manifest.xml` | `ExtensionBundleVersion` + `Version` of both extensions |
+| `com.effectsfinder/CSXS/manifest.xml` | both `MainPath` `?v=NNN` (CEP cache reset) |
+| `com.effectsfinder/panel.html` | the fallback version string in `versionLine` |
+| `com.effectsfinder/jsx/ppro.jsx` | `version: '…'` in `$._EFF_` |
+| `docs/README.md` | anything user-visible (features, usage, compatibility) — Russian (since 2026-11-10 the verification battery lives here in HANDOFF, not in README) |
+| `docs/COMMANDS.md` | command behavior changes — update the command's entry (Russian, "what it does", not internals) |
+| `docs/HANDOFF.md` | update on **every version bump** (user-set rule, 2026-11-05): the header version and the state it describes must match the tree |
+| `docs/HANDOFF-COMMANDS.md` | the command-script half of the handoff — update in the same pass (same rule) |
+
+Then: rebuild the exe → `--selftest` → all tests → install → full Premiere restart.
+
+**Backups** (`backups/EffectsFinder-<version>.zip`, root folder
+`effectsfinder_src/`) are created **only on explicit user request** (user-set
+rule, 2026-11-05 — never make zips proactively; §7 rule 8). When one is made,
+refresh HANDOFF.md in the same pass so the archive carries a briefing that
+matches its content.
+
+**Version control (2026-11-12):** the tree is now a git repository (initial
+commit `72706dd`, tagged `v0.8.6`; `backups/`, `premiereproject/`,
+`com.effectsfinder/hotkey/`, `.zcode/`, `.zwork/`, `promo/export/` are
+gitignored — see `.gitignore`). Zip backups are superseded by commits; tag
+`vX.Y.Z` on the bump commit instead of making a zip.
+
+## 7. Critical rules (violations = rollback)
+
+1. **Changes only after explicit user approval**: diagnosis → proposal →
+   confirmation → implementation. (The 0.7.4 era had uncoordinated UI edits;
+   everything was rolled back and the rule exists since.)
+2. No "just in case" edits beyond the agreed scope.
+3. Language policy as in §2.3: UI English-only, README Russian, everything
+   else English.
+4. Never hardcode the effect list — read it from Premiere (locale-correct names,
+   including third-party effects).
+5. Do not return the hotkey to `RegisterHotKey`; do not remove the 700 ms
+   deactivation suppression (the 0.7.3 self-closing would come back).
+6. Never write into the extension folder at runtime (ZXP signature on 26.x).
+7. Do not weaken or delete tests to make them pass; the Russian fixture effect
+   names in the tests are intentional.
+8. **Backups only on explicit user request** (user-set 2026-11-05): never create
+   `backups/*.zip` proactively. HANDOFF.md still updates on every version bump
+   (and inside any archive that does get made — see §6).
+9. **Never add hints, notifications, status plates, tooltips or any other
+   informational UI without an explicit user instruction** (user-set
+   2026-11-06). Command results are never rendered anywhere (user decision
+   2026-11-06: success = the window closes, failure = it stays open); do not
+   render errors, hints or notes into the list, the bar or the settings panel
+   unprompted.
+   The same applies to docs and messages: no explanatory text beyond what was
+   asked for.
+10. **Version bumps only on explicit user request** (user-set 2026-11-07):
+   never bump the version proactively; changes without a bump are "no version
+   bump" follow-ups, and a same-version page change clears the CEP/WebView2
+   caches instead of bumping `?v=` (§6, §9 pitfall 2).
+
+## 8. Open items
+
+* The command-scoped open items — the pending live confirmations for the
+  commands, the missing `Remove Transitions` mock suite, the command
+  backlog, the `qe.project.getSequenceAt` probe, the Unnest audio-nest e2e —
+  live in **HANDOFF-COMMANDS.md §C**.
+* **Live-pending (shell/UI)**: the whole 0.8.4 is installed (2026-11-06,
+  user location; the English-only window and the always-on command mode
+  have since been in daily use). For 0.8.5 the window UI and the settings
+  panel are mock-browser-verified (2026-11-07: mode toggle, collapsed empty
+  state, cmd favorites/recents, ☆ rows, Esc cascade, panel capture, compact
+  hotkey fields, long-backslash icon) and the exe selftest passes (both
+  combos); **live-pending: `Ctrl+Alt+Space` end-to-end, `hotkey2.txt`
+  saving through the panel, cmd favs/recents in the live window**. Plus the
+  still-pending 0.8.2 items: window position (cursor/center/custom), the
+  transition semantics (all cut points of the selection), apply latency
+  after the performance fixes, the UI statuses. The manual checklist is in
+  README.md. Premiere Pro 26.2.2 IS installed on this machine and the 0.8.5
+  extension is installed (user location; `install.ps1` re-run 2026-11-07 —
+  kill the running `EffectsFinderShell.exe` first, it holds the mutex and
+  the exe lock). **One full Premiere restart loads everything current**
+  (`ppro.jsx`, pages and shell exe; `?v=185` busts the CEP page cache) —
+  until then the running Premiere keeps the previous host script, pages and
+  exe in memory.
+* **2026-11-09 batch, live-pending (plugin side)**: the hardened
+  `launcher.js` (§2.13) is deployed but the running Premiere keeps the old
+  one until one full restart (clear the launcher page cache per §9 pitfall
+  2); the MCP server (§2.13) is not connected to any MCP client yet —
+  connection on request via the §2.13 snippet.
+* **The rare "zombie" case** (known since 0.7.8, deliberately not fixed): a focus
+  failure *without* the mouse at show time can leave the window visible but
+  inactive, and outside clicks no longer produce `OnDeactivate`. Agreed plan B —
+  a `WH_MOUSE_LL` hook (~60 lines: keep the delegate in a field, close on clicks
+  outside the window without swallowing the click). Implement only if the user
+  actually hits it.
+* **UXP transition** (ExtendScript "until September 2026") — a strategic risk for
+  the whole CEP approach. Context gathered 2026-11-09: UXP lands in Premiere
+  25.6+ as an action-based API (project creation included, QE DOM absent);
+  adb-mcp is a working UXP-based reference; see docs/PREMIERE-API-NOTES.md §5.
+  Deeper intel from leancoderkavy/premiere-pro-mcp (§7 of the notes): their
+  UXP bridge is a loopback WebSocket (token auth, versioned hello, uncertain
+  operations require an explicit recovery ack) — and even in this most-mature
+  MCP project the UXP surface is narrow (98 of 543 tools; work area,
+  transcripts, encoder, markers, subclips, AAF export), with QE/CEP still the
+  workhorse. Their docs date the third-party-scripting switch to UXP at
+  **November 2025**; `leancoderkavy/premiere-pro-mcp` `uxp-plugin/` +
+  `docs/uxp-capability-foundation.md` + `docs/adobe-uxp-26.3/26.5-coverage.md`
+  are the migration map when the time comes.
+* The **Windows installer** was removed on request — its source survives
+  in `backups/EffectsFinder-0.7.9.zip`.
+
+## 9. Pitfalls (already bitten, still valid)
+
+1. **CEP blocks links**: `window.open` is blocked in CEP pages. The working
+   way is **`cep.util.openURLInDefaultBrowser(url)`** (live-verified on
+   26.2.2 → `{err:0}`; the API lives on **`window.cep.util`**, not on
+   `window.cep`). `cep.process.createProcess('explorer.exe', url)` is **not**
+   a link fallback on Windows — it cannot launch system executables on this
+   machine (err=3 even with the full `C:\Windows\explorer.exe` path; only the
+   extension's own exe works). Keep `window.open` as the last resort.
+   (macOS `open` via createProcess — unverified.)
+2. **WebView2 and CEP cache pages** → pages always carry `?v=<version>`; bump
+   it on every **version bump**. For a **same-version** page change do NOT
+   bump `?v=` (user decision): clear the caches with Premiere closed instead —
+   `%TEMP%\cep_cache` (folders matching `*effectsfinder*`, `PPRO_`-prefixed,
+   incl. `.panel`/`.launcher`) and `%APPDATA%\EffectsFinder\WebView2`.
+3. **CEF sleeps in the background** → the launcher manifest must keep the
+   `--disable-background-timer-throttling` family of flags; otherwise the mailbox
+   slows down to ~1 tick/s.
+4. **`createProcess` can fail at Premiere startup** → up to 5 retries in
+   `launcher.js`.
+5. **WebView2 focus juggling**: the browser process lives separately and
+   activation events arrive late (100–300 ms at cold start) — hence the 700 ms
+   suppression window and the physical-mouse-button check.
+6. **The WebView2 profile and all state stay outside the extension folder**
+   (the ZXP signature rule).
+7. **The Premiere locale affects effect names** — always read the list from the
+   host; tests account for that.
+8. **BOM** — see §5; this is the most frequent mechanical breakage.
+9. **Never copy a `.cs`/`.jsx` into the tree wholesale — diff it first**
+   (bitten with the 0.8.2 beta: its `EffectsFinderShell.cs` carried a hidden
+   second hunk — an `LLKHF_INJECTED` filter that reverted the remote-desktop
+   hotkey fix, the hotkey is dead in AnyDesk/RDP sessions — while the handoff
+   of the time claimed the .cs differed only by `AppVersion`).

@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>EffectsFinder Launcher</title>
+<style>
+  html, body { width: 1px; height: 1px; margin: 0; overflow: hidden; background: #000; }
+</style>
+</head>
+<body>
+<script src="launcher.js"></script>
+<script>
+  /* Invisible page: lives for the whole Premiere session, launches the native
+     hotkey helper and serves its file mailbox. All errors are silenced —
+     without the launcher the panel still works, just without the global hotkey. */
+  (function () {
+    'use strict';
+
+    function boot() {
+      try {
+        var cep = window.__adobe_cep__;
+        var cepFs = window.cep && window.cep.fs;
+        var cepProcess = window.cep && window.cep.process;
+        if (!cep || !cepFs) return;
+
+        var isMac = (navigator.platform || '').indexOf('Mac') === 0;
+
+        function sysPath(kind) {
+          return decodeURI(cep.getSystemPath(kind))
+            .replace(/^file:\/\//, '')
+            .replace(/^\/([A-Za-z]:)/, '$1');
+        }
+
+        var extPath = sysPath('extension');
+        var userDataPath = sysPath('userData');
+        if (!extPath || !userDataPath) return;
+
+        /* Load the host script once so the $._EFF_ functions are ready even
+           before the panel is opened for the first time. */
+        try {
+          cep.evalScript('$.evalFile("' + extPath + '/jsx/ppro.jsx")', function () {});
+        } catch (e) { /* ignore */ }
+
+        var app = EFLauncher.create({
+          fs: cepFs,
+          cep: cep,
+          extPath: extPath,
+          userDataPath: userDataPath,
+          isMac: isMac,
+          createProcess: function (path, dataDir, extPath) {
+            if (!cepProcess || typeof cepProcess.createProcess !== 'function') return null;
+            return cepProcess.createProcess(path, '--data', dataDir, '--ext', extPath);
+          },
+          setTimeout: function (fn, ms) { return window.setTimeout(fn, ms); },
+          log: function (m) {
+            try { console.log('[EffectsFinder launcher] ' + m); } catch (e) { /* ignore */ }
+          }
+        });
+
+        app.start();
+        window.__EF_LAUNCHER__ = app;
+      } catch (e) {
+        /* silently: the launcher is not critical for the panel */
+      }
+    }
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', boot);
+    } else {
+      boot();
+    }
+  })();
+</script>
+</body>
+</html>

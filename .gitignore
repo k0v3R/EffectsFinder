@@ -1,0 +1,20 @@
+# Генерируемое: ручные бэкапы (заменяются git-историей)
+backups/
+
+# Живой тестовый проект Premiere (Auto-Save, медиа, превью)
+premiereproject/
+
+# Скомпилированный вывод scripts/build-hotkey.ps1
+com.effectsfinder/hotkey/
+
+# Агентский скратч
+.zcode/
+.zwork/
+
+# Промо (не часть проекта)
+promo/
+
+# Мусор
+Thumbs.db
+Desktop.ini
+*.log

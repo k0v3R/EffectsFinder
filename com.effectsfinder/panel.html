@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Effects Finder</title>
+<style>
+  /* Settings panel: settings only, no search (it lives in a separate window). */
+  :root {
+    --bg: #1d1d1d;
+    --bg2: #191919; /* darker than the background: inputs/buttons do not blend with the window */
+    --border: #3a3a3e;
+    --text: #b4b4b4;
+    --dim: #8a8a8a;
+    --faint: #6a6a6a;
+    --accent: #005cc8;
+    --err: #f14c4c;
+    --ok: #3fb950;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font: 12px/1.4 "Segoe UI", -apple-system, "Helvetica Neue", Arial, sans-serif;
+    padding: 2px 12px 12px;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .set-block { padding: 8px 0 2px; }
+  .set-label { color: #85858d; font-size: 11px; margin-bottom: 5px; }
+  .set-input {
+    width: auto;
+    min-width: 150px;
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    color: #e6e6e6;
+    padding: 3px 7px;
+    font: inherit;
+    font-size: 11px;
+    outline: none;
+    cursor: pointer;
+  }
+  .set-input:focus, .set-input.capturing { border-color: var(--accent); }
+  .set-input.error { border-color: var(--err); }
+  .set-note { color: var(--faint); font-size: 10.5px; padding-top: 4px; }
+  .set-note:empty { display: none; }
+  .set-note.err { color: var(--err); }
+  .set-note.ok { color: var(--ok); }
+  .seg { display: flex; flex-wrap: wrap; }
+  .seg button {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    color: #9a9aa2;
+    font: inherit;
+    font-size: 11px;
+    padding: 3px 7px;
+    margin: 0 3px 3px 0;
+    border-radius: 3px;
+    cursor: pointer;
+  }
+  .seg button:hover { color: #ffffff; border-color: #4a4a4e; }
+  .seg button.active { color: #ffffff; background: rgba(0, 92, 200, 0.30); border-color: var(--accent); }
+  .set-actions { display: flex; flex-wrap: wrap; padding-top: 4px; }
+  .linkbtn {
+    background: none;
+    border: none;
+    color: #8a8a8a; /* neutral gray: links are not accent-colored */
+    font: inherit;
+    font-size: 10.5px;
+    padding: 3px 0;
+    margin-right: 12px;
+    cursor: pointer;
+  }
+  .linkbtn:hover { color: #cfcfcf; text-decoration: underline; }
+  .set-version { color: #6a6a6a; font-size: 9.5px; padding-top: 10px; }
+  .set-version a { color: #8a8a8a; text-decoration: none; cursor: pointer; }
+  .set-version a:hover { color: #cfcfcf; text-decoration: underline; }
+</style>
+</head>
+<body>
+
+  <div class="set-block">
+    <div class="set-label" id="lblHotkey">Hotkey</div>
+    <input id="hotkeyField" class="set-input" readonly value="">
+  </div>
+
+  <div class="set-block">
+    <div class="set-label" id="lblHotkeyCommand">Command hotkey</div>
+    <input id="hotkeyField2" class="set-input" readonly value="">
+    <div class="set-note" id="setNote"></div>
+  </div>
+
+  <div class="set-block">
+    <div class="set-label" id="lblSearch">Search</div>
+    <div class="seg" id="searchSeg">
+      <button data-strict="0">Quick</button>
+      <button data-strict="1">Strict</button>
+    </div>
+  </div>
+
+  <div class="set-block">
+    <div class="set-label" id="lblScale">Scale</div>
+    <div class="seg" id="scaleSeg">
+      <button data-scale="0.9">90%</button>
+      <button data-scale="1">100%</button>
+      <button data-scale="1.1">110%</button>
+      <button data-scale="1.25">125%</button>
+      <button data-scale="1.5">150%</button>
+    </div>
+  </div>
+
+  <div class="set-block">
+    <div class="set-label" id="lblPosition">Position</div>
+    <div class="seg" id="posSeg">
+      <button data-pos="cursor">At cursor</button>
+      <button data-pos="center">Center</button>
+      <button data-pos="custom">Custom</button>
+    </div>
+  </div>
+
+  <div class="set-actions">
+    <button id="refreshEffectsBtn" class="linkbtn">Refresh effects</button>
+    <button id="clearRecentsBtn" class="linkbtn">Clear recent</button>
+  </div>
+
+  <div class="set-version">
+    <span id="versionLine">Effects Finder</span> ·
+    <a id="authorLink">by k0v3R</a>
+  </div>
+
+<script src="js/CSInterface.js"></script>
+<script src="js/bridge.js"></script>
+<script src="js/strings.js"></script>
+<script>
+/*
+ * Effects Finder settings panel. The search lives in a separate frameless
+ * window; here are the settings only: hotkey, search mode, scale, position,
+ * cache/recents cleanup. Changes are written to prefs.json (merge)
+ * and picked up by the window on its next show.
+ */
+(function () {
+  'use strict';
+
+  var state = {
+    searchStrict: false,
+    scale: 1,
+    position: 'cursor',
+    hotkeyLabel: '',
+    hotkey2Label: '',
+    captureTarget: 0,                // 0 — none, 1 — hotkeyField, 2 — hotkeyField2
+    mock: false
+  };
+  var els = {};
+
+  function t(key, params) { return window.EFStrings ? EFStrings.t(key, params) : key; }
+
+  /* ---------- transport ---------- */
+
+  function parseHostResult(res) {
+    var s = (res === undefined || res === null) ? '' : String(res);
+    if (s === '') return { ok: false, error: t('emptyResponse') };
+    if (s === 'EvalScript error.') return { ok: false, error: t('evalError') };
+    try { return JSON.parse(s); } catch (e) { return { ok: false, error: s.substring(0, 160) }; }
+  }
+
+  function hostCall(name, args, cb) {
+    if (state.mock) { mockCall(name, args, cb); return; }
+    var literal = '';
+    for (var i = 0; i < args.length; i++) {
+      if (i) literal += ',';
+      literal += JSON.stringify(args[i] === undefined ? null : args[i]);
+    }
+    try {
+      new CSInterface().evalScript('$._EFF_.' + name + '(' + literal + ')', function (res) {
+        cb(parseHostResult(res));
+      });
+    } catch (e) { cb({ ok: false, error: String(e) }); }
+  }
+
+  function mockCall(name, args, cb) {
+    window.setTimeout(function () {
+      if (name === 'loadPrefs') {
+        cb({ ok: true, data: { json: JSON.stringify({
+          v: 2, favs: [], recents: [],
+          kinds: { vfx: true, afx: true, vtr: true, atr: true },
+          scale: state.scale,
+          searchStrict: state.searchStrict, position: state.position
+        }) } });
+      } else if (name === 'getHotkeyText') {
+        cb({ ok: true, data: { text: args[0] === 2 ? '3,32,Ctrl+Alt+Space' : '2,32,Ctrl+Space' } });
+      } else {
+        cb({ ok: true, data: {} });
+      }
+    }, 60);
+  }
+
+  function ensureHostLoaded(cb) {
+    if (state.mock) { cb(true); return; }
+    new CSInterface().evalScript('typeof $._EFF_', function (r) {
+      if (String(r) === 'object') { cb(true); return; }
+      var extPath = '';
+      try { extPath = new CSInterface().getSystemPath(SystemPath.EXTENSION); } catch (e) { extPath = ''; }
+      if (!extPath) { cb(false); return; }
+      extPath = String(extPath).replace(/\\/g, '/');
+      new CSInterface().evalScript('try { $.evalFile("' + extPath + '/jsx/ppro.jsx"); } catch (eLoad) {}', function () {
+        new CSInterface().evalScript('typeof $._EFF_', function (r2) { cb(String(r2) === 'object'); });
+      });
+    });
+  }
+
+  /* ---------- prefs (merge: the window writes favorites in parallel) ---------- */
+
+  function savePrefsPatch(patch) {
+    if (state.mock) return;
+    hostCall('loadPrefs', [], function (res) {
+      var prefs = {};
+      if (res && res.ok && res.data && typeof res.data.json === 'string' && res.data.json) {
+        try { prefs = JSON.parse(res.data.json) || {}; } catch (e) { prefs = {}; }
+      }
+      for (var key in patch) prefs[key] = patch[key];
+      hostCall('savePrefs', [JSON.stringify(prefs)], function () {});
+    });
+  }
+
+  /* ---------- markup ---------- */
+
+  function applyStaticTexts() {
+    if (els.lblHotkey) els.lblHotkey.textContent = t('settingsHotkey');
+    if (els.lblHotkeyCommand) els.lblHotkeyCommand.textContent = t('settingsHotkeyCommand');
+    if (els.lblSearch) els.lblSearch.textContent = t('searchMode');
+    if (els.lblScale) els.lblScale.textContent = t('settingsScale');
+    if (els.lblPosition) els.lblPosition.textContent = t('settingsPosition');
+    if (els.refreshEffectsBtn) els.refreshEffectsBtn.textContent = t('refreshEffects');
+    if (els.clearRecentsBtn) els.clearRecentsBtn.textContent = t('clearRecents');
+    if (els.searchSeg) {
+      var quick = els.searchSeg.querySelector('[data-strict="0"]');
+      var strict = els.searchSeg.querySelector('[data-strict="1"]');
+      if (quick) quick.textContent = t('searchQuick');
+      if (strict) strict.textContent = t('searchStrict');
+    }
+    if (els.posSeg) {
+      var cursor = els.posSeg.querySelector('[data-pos="cursor"]');
+      var center = els.posSeg.querySelector('[data-pos="center"]');
+      var custom = els.posSeg.querySelector('[data-pos="custom"]');
+      if (cursor) cursor.textContent = t('posCursor');
+      if (center) center.textContent = t('posCenter');
+      if (custom) custom.textContent = t('posCustom');
+    }
+    if (els.hotkeyField && state.captureTarget !== 1) {
+      els.hotkeyField.value = state.hotkeyLabel || t('notSet');
+    }
+    if (els.hotkeyField2 && state.captureTarget !== 2) {
+      els.hotkeyField2.value = state.hotkey2Label || t('notSet');
+    }
+  }
+
+  function syncSegButtons() {
+    if (els.scaleSeg) {
+      var scaleButtons = els.scaleSeg.querySelectorAll('button');
+      for (var i = 0; i < scaleButtons.length; i++) {
+        var value = parseFloat(scaleButtons[i].getAttribute('data-scale'));
+        if (Math.abs(value - state.scale) < 0.001) scaleButtons[i].classList.add('active');
+        else scaleButtons[i].classList.remove('active');
+      }
+    }
+    if (els.posSeg) {
+      var posButtons = els.posSeg.querySelectorAll('button');
+      for (var q = 0; q < posButtons.length; q++) {
+        var isPos = posButtons[q].getAttribute('data-pos') === state.position;
+        if (isPos) posButtons[q].classList.add('active');
+        else posButtons[q].classList.remove('active');
+      }
+    }
+    if (els.searchSeg) {
+      var searchButtons = els.searchSeg.querySelectorAll('button');
+      for (var s = 0; s < searchButtons.length; s++) {
+        var isStrict = searchButtons[s].getAttribute('data-strict') === '1';
+        if (isStrict === state.searchStrict) searchButtons[s].classList.add('active');
+        else searchButtons[s].classList.remove('active');
+      }
+    }
+  }
+
+  function setNote(text, cls) {
+    if (!els.setNote) return;
+    els.setNote.textContent = text || '';
+    els.setNote.className = 'set-note' + (cls ? ' ' + cls : '');
+  }
+
+  function applyPrefs(p) {
+    if (!p || typeof p !== 'object') return;
+    if (typeof p.scale === 'number' && p.scale >= 0.8 && p.scale <= 2) state.scale = p.scale;
+    if (typeof p.searchStrict === 'boolean') state.searchStrict = p.searchStrict;
+    if (p.position === 'cursor' || p.position === 'center' || p.position === 'custom') state.position = p.position;
+    syncSegButtons();
+  }
+
+  function loadRemotePrefs() {
+    hostCall('loadPrefs', [], function (res) {
+      if (res && res.ok && res.data && typeof res.data.json === 'string' && res.data.json) {
+        try { applyPrefs(JSON.parse(res.data.json)); } catch (e) { /* ignore */ }
+      }
+      hostCall('getHotkeyText', [1], function (res2) {
+        if (res2 && res2.ok && res2.data && typeof res2.data.text === 'string') {
+          var parts = res2.data.text.split(',');
+          state.hotkeyLabel = parts.length >= 3 ? parts[2] : '';
+        }
+        if (state.captureTarget !== 1) els.hotkeyField.value = state.hotkeyLabel || t('notSet');
+      });
+      hostCall('getHotkeyText', [2], function (res3) {
+        if (res3 && res3.ok && res3.data && typeof res3.data.text === 'string') {
+          var parts3 = res3.data.text.split(',');
+          state.hotkey2Label = parts3.length >= 3 ? parts3[2] : '';
+        }
+        if (state.captureTarget !== 2) els.hotkeyField2.value = state.hotkey2Label || t('notSet');
+      });
+    });
+  }
+
+  /* ---------- keyboard (hotkey capture) ---------- */
+
+  function vkFromEvent(e) {
+    if (e.code === 'Space' || e.key === ' ' || e.keyCode === 32) return 32;
+    if (/^Key[A-Z]$/.test(e.code)) return e.code.charCodeAt(3);
+    if (/^Digit\d$/.test(e.code)) return e.code.charCodeAt(5);
+    if (/^F\d{1,2}$/.test(e.key)) return 111 + parseInt(e.key.slice(1), 10);
+    if (/^Numpad\d$/.test(e.code)) return 96 + parseInt(e.code.slice(6), 10);
+    return e.keyCode || 0;
+  }
+
+  function labelFromEvent(e) {
+    var parts = [];
+    if (e.ctrlKey) parts.push('Ctrl');
+    if (e.altKey) parts.push('Alt');
+    if (e.shiftKey) parts.push('Shift');
+    if (e.metaKey) parts.push('Win');
+    var key = null;
+    if (e.code === 'Space') key = 'Space';
+    else if (/^Key[A-Z]$/.test(e.code)) key = e.code.charAt(3);
+    else if (/^Digit\d$/.test(e.code)) key = e.code.charAt(5);
+    else if (/^F\d{1,2}$/.test(e.key)) key = e.key;
+    else if (/^Numpad\d$/.test(e.code)) key = 'Num' + e.code.charAt(6);
+    else if (e.key && e.key.length === 1) key = e.key.toUpperCase();
+    if (!key) return null;
+    parts.push(key);
+    return parts.join('+');
+  }
+
+  function modsFromEvent(e) {
+    var mods = 0;
+    if (e.altKey) mods |= 1;
+    if (e.ctrlKey) mods |= 2;
+    if (e.shiftKey) mods |= 4;
+    if (e.metaKey) mods |= 8;
+    return mods;
+  }
+
+  function onKey(e) {
+    if (!state.captureTarget) return;
+    var n = state.captureTarget;
+    var field = (n === 2) ? els.hotkeyField2 : els.hotkeyField;
+    if (e.key === 'Escape') {
+      state.captureTarget = 0;
+      field.classList.remove('capturing');
+      field.value = ((n === 2) ? state.hotkey2Label : state.hotkeyLabel) || t('notSet');
+      setNote('');
+      return;
+    }
+    if (e.key === 'Control' || e.key === 'Shift' || e.key === 'Alt' || e.key === 'Meta') return;
+
+    var mods = modsFromEvent(e);
+    var vk = vkFromEvent(e);
+    var label = labelFromEvent(e);
+    if (!mods || !vk || !label) {
+      setNote(t('noteNeedModifier'), 'err');
+      return;
+    }
+    e.preventDefault();
+    state.captureTarget = 0;
+    field.classList.remove('capturing');
+
+    hostCall('saveHotkeyText', [mods + ',' + vk + ',' + label, n], function (res) {
+      if (res && res.ok) {
+        if (n === 2) state.hotkey2Label = label;
+        else state.hotkeyLabel = label;
+        field.value = label;
+        setNote(t('noteSavedRestart'), 'ok');
+      } else {
+        field.value = ((n === 2) ? state.hotkey2Label : state.hotkeyLabel) || t('notSet');
+        setNote(t('noteBadCombo'), 'err');
+      }
+    });
+  }
+
+  /* ---------- author ---------- */
+
+  function openTelegram() {
+    var url = 'https://t.me/kOv3R';
+    /* The standard CEP API lives on cep.util — on window.cep itself the method
+       does not exist. That dead check used to fall through to
+       createProcess('explorer.exe', …), which cannot launch system executables
+       on this machine (err=3 even with a full path). Verified live on 26.2.2:
+       cep.util.openURLInDefaultBrowser returns {err:0} and opens the browser. */
+    try {
+      if (window.cep && window.cep.util &&
+          typeof window.cep.util.openURLInDefaultBrowser === 'function') {
+        var r = window.cep.util.openURLInDefaultBrowser(url);
+        if (!r || !r.err) return;
+      }
+    } catch (e) { /* ignore */ }
+    /* Last resort — usually blocked in CEP. */
+    try { window.open(url, '_blank'); } catch (e2) { /* ignore */ }
+  }
+
+  /* ---------- init ---------- */
+
+  function init() {
+    els.lblHotkey = document.getElementById('lblHotkey');
+    els.lblHotkeyCommand = document.getElementById('lblHotkeyCommand');
+    els.lblSearch = document.getElementById('lblSearch');
+    els.lblScale = document.getElementById('lblScale');
+    els.lblPosition = document.getElementById('lblPosition');
+    els.hotkeyField = document.getElementById('hotkeyField');
+    els.hotkeyField2 = document.getElementById('hotkeyField2');
+    els.setNote = document.getElementById('setNote');
+    els.searchSeg = document.getElementById('searchSeg');
+    els.scaleSeg = document.getElementById('scaleSeg');
+    els.posSeg = document.getElementById('posSeg');
+    els.refreshEffectsBtn = document.getElementById('refreshEffectsBtn');
+    els.clearRecentsBtn = document.getElementById('clearRecentsBtn');
+    els.versionLine = document.getElementById('versionLine');
+
+    var manifestVersion = '';
+    try {
+      var xhr = new XMLHttpRequest();
+      xhr.open('GET', 'CSXS/manifest.xml', false);
+      xhr.send(null);
+      if (xhr.status === 0 || xhr.status === 200) {
+        var m = /ExtensionBundleVersion="([^"]+)"/.exec(xhr.responseText);
+        if (m) manifestVersion = m[1];
+      }
+    } catch (e) { manifestVersion = ''; }
+
+    state.mock = !window.__adobe_cep__;
+    document.getElementById('authorLink').textContent = 'by k0v3R';
+    els.versionLine.textContent = 'Effects Finder ' + (manifestVersion || '0.8.6') + (state.mock ? ' (demo)' : '');
+    document.getElementById('authorLink').addEventListener('click', openTelegram);
+
+    document.addEventListener('keydown', onKey);
+
+    els.hotkeyField.addEventListener('click', function () {
+      state.captureTarget = 1;
+      els.hotkeyField.classList.add('capturing');
+      els.hotkeyField.classList.remove('error');
+      els.hotkeyField.value = t('notePressKeys');
+      setNote(t('noteEscCancel'));
+      els.hotkeyField.blur();
+    });
+
+    els.hotkeyField2.addEventListener('click', function () {
+      state.captureTarget = 2;
+      els.hotkeyField2.classList.add('capturing');
+      els.hotkeyField2.classList.remove('error');
+      els.hotkeyField2.value = t('notePressKeys');
+      setNote(t('noteEscCancel'));
+      els.hotkeyField2.blur();
+    });
+
+    if (els.searchSeg) {
+      els.searchSeg.addEventListener('click', function (e) {
+        var value = e.target && e.target.getAttribute ? e.target.getAttribute('data-strict') : null;
+        if (value === null) return;
+        state.searchStrict = (value === '1');
+        savePrefsPatch({ searchStrict: state.searchStrict });
+        syncSegButtons();
+      });
+    }
+
+    if (els.scaleSeg) {
+      els.scaleSeg.addEventListener('click', function (e) {
+        var value = e.target && e.target.getAttribute ? e.target.getAttribute('data-scale') : null;
+        if (!value) return;
+        state.scale = parseFloat(value) || 1;
+        savePrefsPatch({ scale: state.scale });
+        syncSegButtons();
+      });
+    }
+
+    if (els.posSeg) {
+      els.posSeg.addEventListener('click', function (e) {
+        var mode = e.target && e.target.getAttribute ? e.target.getAttribute('data-pos') : null;
+        if (!mode) return;
+        state.position = mode;
+        savePrefsPatch({ position: state.position });
+        syncSegButtons();
+      });
+    }
+
+    if (els.refreshEffectsBtn) {
+      els.refreshEffectsBtn.addEventListener('click', function () {
+        setNote(t('noteRefreshing'), 'ok');
+        hostCall('resetCache', [], function (res) {
+          if (res && res.ok) setNote(t('noteCacheCleared'), 'ok');
+          else setNote(t('statusError', [res && res.error ? res.error : t('unknownError')]), 'err');
+        });
+      });
+    }
+
+    if (els.clearRecentsBtn) {
+      els.clearRecentsBtn.addEventListener('click', function () {
+        savePrefsPatch({ recents: [], cmdRecents: [] });
+        setNote(t('noteRecentsCleared'), 'ok');
+      });
+    }
+
+    applyStaticTexts();
+    syncSegButtons();
+
+    if (state.mock) {
+      els.hotkeyField.value = t('notSet') + ' (demo)';
+      els.hotkeyField2.value = t('notSet') + ' (demo)';
+      return;
+    }
+
+    ensureHostLoaded(function (okHost) {
+      if (!okHost) {
+        setNote(t('statusHostMissing'), 'err');
+        return;
+      }
+      loadRemotePrefs();
+    });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})();
+</script>
+</body>
+</html>
