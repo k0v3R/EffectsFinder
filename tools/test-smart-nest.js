@@ -28,10 +28,19 @@ var path = require('path');
 
 var srcPath = path.join(__dirname, '..', 'com.effectsfinder', 'commands', 'Smart Nest.jsx');
 var src = fs.readFileSync(srcPath, 'utf8').replace(/^\uFEFF/, '');
-var runSmartNest = new Function('app', 'qe', 'EF_selectedClips', src);
+var runSmartNest = new Function('app', 'qe', 'EF_selectedClips', 'EF_frameSeconds', src);
 
 var TPS = 254016000000;
 var UNSET_TICKS = -400000 * TPS;
+
+/* Mirrors EF_frameSeconds (jsx/ppro.jsx) — Smart Nest computes its placed-item
+   match tolerance (half a frame) through this engine global in production. */
+function mockFrameSeconds(seq) {
+  var tb = -1;
+  try { tb = Number(seq.timebase); } catch (eT) { tb = -1; }
+  if (tb > 0) return tb / TPS;
+  return 1 / 25;
+}
 
 var passed = 0;
 var failed = 0;
@@ -212,10 +221,11 @@ function removeTrackAt(tracks, idx) {
   }
 }
 
-function makeSequence(name, videoLists, audioLists) {
+function makeSequence(name, videoLists, audioLists, timebase) {
   var seq = {
     __name: name,
     projectItem: null,
+    timebase: timebase || Math.round(TPS / 25), /* ticks per frame, like seq.timebase */
     __in: null,
     __out: null,
     __subCounter: 0,
@@ -424,7 +434,7 @@ function attachProject(seq, proj) {
 }
 
 function run(proj) {
-  return runSmartNest(makeApp(proj), makeQe(proj), mockSelectedClips);
+  return runSmartNest(makeApp(proj), makeQe(proj), mockSelectedClips, mockFrameSeconds);
 }
 
 function findBin(root, name) {
@@ -699,6 +709,29 @@ attachProject(s10, proj10);
 var r10 = run(proj10);
 ok(r10 && r10.ok === false && r10.counts.skipped === 1 && /foreign clips overlap/.test(r10.message), 'foreign overlap \u2192 honest skip', JSON.stringify(r10));
 ok(s10.videoTracks[0].clips[0] === cFV, 'timeline untouched by the skip');
+
+console.log('half-frame cleanup (the audit fix):');
+/* 60 fps: a frame is ~16.7 ms, the old fixed 20 ms SN_START_TOL covered it.
+   A same-named flash frame ending exactly at the placement point starts one
+   frame before sT and makes the track "free" for the auto item — the
+   auto-item cleanup (and the placement verification, the same tolerance)
+   must not reach it. Both usages read the one computed SN_START_TOL. */
+var shotTol = makeFootage('tol');
+var tolS = second(1);
+var tolFps = Math.round(TPS / 60);
+var tolV = makeClip({ name: 'tol', pi: shotTol, type: 'video', start: tolS, end: tolS + second(5), selected: true });
+var tolA = makeClip({ name: 'tol', pi: shotTol, type: 'audio', start: tolS, end: tolS + second(5), selected: false });
+tolV.linked = [tolA];
+tolA.linked = [tolV];
+var tolFlash = makeClip({ name: 'tol', pi: shotTol, type: 'audio', start: tolS - tolFps, end: tolS, selected: false });
+var sTol = makeSequence('Temp 1', [[tolV], [], []], [[tolFlash], [tolA], []], tolFps);
+var projTol = makeProject('Temp 1', [shotTol], [sTol]);
+projTol.activeSequence = sTol;
+attachProject(sTol, projTol);
+var rTol = run(projTol);
+ok(rTol && rTol.ok === true && rTol.counts.nests === 1, 'the nest is created on the 60 fps timeline', JSON.stringify(rTol));
+ok(sTol.audioTracks[0].clips.numItems === 1 && sTol.audioTracks[0].clips[0] === tolFlash, 'the flash frame one tick-window away is NOT deleted by the auto-item cleanup', String(sTol.audioTracks[0].clips.numItems));
+ok(sTol.audioTracks[1].clips.numItems === 1 && sTol.audioTracks[1].clips[0] === tolA, 'the unselected linked half survives');
 
 /* ---------- summary ---------- */
 

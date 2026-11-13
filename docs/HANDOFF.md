@@ -1,5 +1,45 @@
 # EffectsFinder — handoff: the plugin (current state)
 
+> **2026-11-14.** Both remaining §2.1 P0 bugs (docs/AUDIT.md, audit §6
+> item 2; the command copies — docs/AUDIT-COMMANDS.md §2.2 — fixed in the
+> same commit). **(1) Cache stamp → per-kind:** the shared `db-app.txt`
+> stamp covered the four independent `db-<kind>.json` caches, so after a
+> Premiere upgrade the first rebuilt kind re-stamped the shared file and
+> the other three kinds served the previous version's lists as
+> `cached:true` until a manual Refresh; the stamp was also written even
+> when the kind-file write failed, pinning the old file as fresh. Now
+> each kind carries its own `db-app-<kind>.txt` stamp (`EF_cacheStamp`
+> takes `kind`), `listKind` writes it only after the kind file was
+> written (`wroteKind` gate), `getDatabase` computes
+> missing/stale per kind (a partially cached folder is stale, not
+> missing) and `resetCache` deletes all 8 files + the legacy
+> `db-app.txt`. `js/main.js` untouched — the stale-rebuild path becomes
+> correct on its own. Warm-path startup is unchanged (1 stamp + 1 kind
+> file per kind, QE not started); only the one-time post-upgrade rebuild
+> now covers all four kinds (same work a manual Refresh does, in the
+> background with the old list shown). **(2) QE clip matcher →
+> half-frame:** `EF_qeClipAt`'s fixed `0.02` s literal matched a
+> flash-frame neighbour on ≥50 fps timelines (a frame is shorter than
+> 20 ms there) and applied the effect/transition to the previous clip;
+> it now takes `tolSeconds` and every caller passes
+> `EF_frameSeconds(seq) / 2` — the same window the cut detection
+> already used (:518/:850/:1199). `EF_applyEffectsToClips` gains a `seq`
+> param for that. Command copies: `Remove Effects.jsx` `RE_TICKS_EPS`
+> (comment said "20 ms", the constant was actually 20 µs — 1000× off)
+> is replaced by `reHalfFrameTicks` computed from the sequence via
+> `EF_frameSeconds`/`EF_TICKS_PER_SECOND` (both visible to commands —
+> same eval engine as `EF_selectedClips`); `Smart Nest.jsx`
+> `SN_START_TOL = 0.02` (a real 20 ms — the cleanup at :385 could delete
+> a same-named flash neighbour, the verify at :599 could fake success)
+> is computed from the sequence after `snSeq` resolves.
+> tools/mock-host.js mirrors the per-kind stamp layout;
+> `test-ppro-listkind.js` pins the version-change and failed-write
+> scenarios (39 checks), `test-remove-effects.js` and
+> `test-smart-nest.js` pin 60 fps one-frame-apart neighbours (35/66
+> checks). 14/15 suites green — `test-plugin-installer.js` fails only
+> because dist\EffectsFinder-Plugin.exe predates the payload changes
+> (rebuild the exe only on an explicit request). No version bump.
+
 > **2026-11-13.** ppro.jsx apply-chain refactor (audit item 6,
 > docs/AUDIT.md): the three duplications around `apply` collapse into
 > shared helpers — `EF_resolveFx` (4-kind `getXXXByName` dispatch + the

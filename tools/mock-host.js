@@ -92,11 +92,12 @@ var ITEMS = [
 
 function cacheRead() {
   try {
-    var stamp = fs.readFileSync(path.join(dataDir, 'db-app.txt'), 'utf8').trim();
-    if (stamp !== 'mock') return null;
     var kinds = {};
     var order = ['vfx', 'afx', 'vtr', 'atr'];
     for (var i = 0; i < order.length; i++) {
+      /* Same per-kind stamp layout as the real host (db-app-<kind>.txt). */
+      var stamp = fs.readFileSync(path.join(dataDir, 'db-app-' + order[i] + '.txt'), 'utf8').trim();
+      if (stamp !== 'mock') return null;
       kinds[order[i]] = JSON.parse(fs.readFileSync(path.join(dataDir, 'db-' + order[i] + '.json'), 'utf8'));
     }
     return { app: 'mock', kinds: kinds };
@@ -114,7 +115,7 @@ function respond(script) {
     var names = source.map(function (it) { return it.n; });
     try {
       fs.writeFileSync(path.join(dataDir, 'db-' + kind + '.json'), JSON.stringify(names), 'utf8');
-      fs.writeFileSync(path.join(dataDir, 'db-app.txt'), 'mock', 'utf8');
+      fs.writeFileSync(path.join(dataDir, 'db-app-' + kind + '.txt'), 'mock', 'utf8');
     } catch (e) { /* ignore */ }
     return JSON.stringify({ ok: true, data: { kind: kind, names: names } });
   }

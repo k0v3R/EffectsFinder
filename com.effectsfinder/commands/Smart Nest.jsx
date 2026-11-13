@@ -52,7 +52,10 @@
 var SN_BIN_NAME = 'Smart Nest';
 var SN_TPS = 254016000000; /* ticks per second */
 var SN_UNSET = -400000; /* seconds; getInPointAsTime() reads -400000 s when the sequence in/out is unset */
-var SN_START_TOL = 0.02; /* seconds; placed-item match tolerance (as in EF_qeClipAt) */
+/* SN_START_TOL is computed from the active sequence below (under half a
+   frame, the EF_qeClipAt rule) — a fixed 0.02 s covered a whole frame at
+   ≥50 fps and let a flash-frame neighbour match/delete instead of the
+   placed item. */
 
 var snErrors = [];
 var snMade = [];
@@ -75,6 +78,7 @@ if (!snSeq) {
   return { ok: false, message: 'Smart Nest: no active sequence.' };
 }
 var snSeqName = String(snSeq.name);
+var SN_START_TOL = EF_frameSeconds(snSeq) / 2; /* seconds; placed-item match tolerance */
 
 var snSel = [];
 try {

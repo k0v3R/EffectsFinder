@@ -1,5 +1,24 @@
 # EffectsFinder — handoff: the command scripts (current state)
 
+> **2026-11-14.** Both clip-matcher copies fixed (AUDIT-COMMANDS.md §2.2,
+> together with the primary source — docs/HANDOFF.md, the 2026-11-14
+> entry). `Remove Effects.jsx`: `RE_TICKS_EPS = 5080320` was commented as
+> "20 ms" but equals 20 µs (1000× off; 20 ms = 5 080 320 000 ticks) —
+> the window was accidentally strict; `reQeClipAt(qeTrack, startTicks,
+> epsTicks)` now takes the caller's tolerance and the run computes
+> `reHalfFrameTicks = EF_frameSeconds(reSeq) * EF_TICKS_PER_SECOND / 2`
+> right after the active-sequence guard (both helpers are ppro.jsx
+> globals visible to commands through the same eval engine — the recipe
+> `EF_selectedClips` already uses). `Smart Nest.jsx`: `SN_START_TOL
+> = 0.02` was a real 20 ms — at ≥50 fps the auto-item cleanup (:385)
+> could delete a same-named flash-frame neighbour and the placement
+> verify (:599) could accept it; it is now computed from the sequence
+> after `snSeq` resolves (`EF_frameSeconds(snSeq) / 2`, under half a
+> frame — neighbours never start closer than a full frame). Pinned by
+> `tools/test-remove-effects.js` and `tools/test-smart-nest.js`
+> (60 fps one-frame-apart twin cases; the harnesses inject a mirroring
+> `EF_frameSeconds` and mock sequences carry `timebase`).
+
 > **Version 0.8.6 (2026-11-12).** No command-script changes; see
 > docs/HANDOFF.md, the 0.8.6 entry (plugin-side hotkey reliability fixes
 > and the version renumber across the tree).

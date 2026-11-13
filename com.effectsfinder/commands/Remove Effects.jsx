@@ -44,10 +44,11 @@ function reLocked(track) {
    index cannot address the QE track directly. Same recipe as EF_qeClipAt in
    ppro.jsx: skip gaps by type ('Empty' is the probed gap type; any other
    non-Clip type is skipped too, but an unreadable type falls through to the
-   ticks match) and compare start.ticks with a 20 ms tolerance. */
-var RE_TICKS_EPS = 5080320; /* 20 ms in ticks */
+   ticks match) and compare start.ticks with the caller's tolerance — under
+   half a frame (reHalfFrameTicks), so a flash-frame neighbour cannot fall
+   into the window. */
 
-function reQeClipAt(qeTrack, startTicks) {
+function reQeClipAt(qeTrack, startTicks, epsTicks) {
   var n = 0;
   try { n = qeTrack.numItems; } catch (eN) { return null; }
   for (var i = 0; i < n; i++) {
@@ -60,7 +61,7 @@ function reQeClipAt(qeTrack, startTicks) {
     var ticks = NaN;
     try { ticks = Number(item.start.ticks); } catch (eTk) { ticks = NaN; }
     if (isNaN(ticks)) continue;
-    if (Math.abs(ticks - Number(startTicks)) <= RE_TICKS_EPS) return item;
+    if (Math.abs(ticks - Number(startTicks)) <= epsTicks) return item;
   }
   return null;
 }
@@ -74,6 +75,12 @@ var reSeq = app.project.activeSequence;
 if (!reSeq) {
   return { ok: false, message: 'Remove Effects: no active sequence.' };
 }
+/* Half-frame window in ticks for the QE matcher (the EF_qeClipAt rule:
+   neighbours start no closer than one full frame, so a window under half a
+   frame cannot reach them). Computed from the sequence — a fixed 20 ms
+   window covers a whole frame at ≥50 fps; the 1/25 s fallback inside
+   EF_frameSeconds matches the core's fallback. */
+var reHalfFrameTicks = EF_frameSeconds(reSeq) * EF_TICKS_PER_SECOND / 2;
 
 /* ---------- QE side ---------- */
 
@@ -131,7 +138,7 @@ for (var reG = 0; reG < reGroups.length; reG++) {
       var reStartTicks = NaN;
       try { reStartTicks = Number(reClip.start.ticks); } catch (eST) { reStartTicks = NaN; }
       if (!isNaN(reStartTicks)) {
-        try { reQclip = reQeClipAt(reQtr, reStartTicks); } catch (eQ3) { reQclip = null; }
+        try { reQclip = reQeClipAt(reQtr, reStartTicks, reHalfFrameTicks); } catch (eQ3) { reQclip = null; }
       }
       if (!reQclip) { reSkipped++; continue; }
       var reQname = '';

@@ -45,6 +45,15 @@ var FIXED = { 'AE.ADBE Opacity': true, 'AE.ADBE Motion': true, 'ADBE Audio Volum
 var TPS = 254016000000;
 var autoStartSec = 0; /* clips without an explicit start get distinct positions */
 
+/* Mirrors EF_frameSeconds (jsx/ppro.jsx) — the command computes its QE
+   matcher tolerance (half a frame) through this engine global in production. */
+function mockFrameSeconds(seq) {
+  var tb = -1;
+  try { tb = Number(seq.timebase); } catch (eT) { tb = -1; }
+  if (tb > 0) return tb / TPS;
+  return 1 / 25;
+}
+
 function collection(arr) {
   Object.defineProperty(arr, 'numItems', { get: function () { return arr.length; } });
   return arr;
@@ -81,7 +90,9 @@ function MockTrack(clips, opts) {
   this.isLocked = function () { return !!opts.locked; };
 }
 
-function MockSeq(videoTracks, audioTracks) {
+function MockSeq(videoTracks, audioTracks, opts) {
+  opts = opts || {};
+  this.timebase = opts.timebase || Math.round(TPS / 25); /* ticks per frame, like seq.timebase */
   this.videoTracks = collection(videoTracks);
   Object.defineProperty(this.videoTracks, 'numTracks', { get: function () { return this.length; } });
   this.audioTracks = collection(audioTracks);
@@ -152,8 +163,8 @@ function makeApp(seq, qe) {
 }
 
 function runCommand(appMock, qeMock) {
-  var fn = new Function('app', 'qe', 'Time', src);
-  return fn(appMock, qeMock, function () {});
+  var fn = new Function('app', 'qe', 'Time', 'EF_frameSeconds', 'EF_TICKS_PER_SECOND', src);
+  return fn(appMock, qeMock, function () {}, mockFrameSeconds, TPS);
 }
 
 /* ---------- guards ---------- */
@@ -257,6 +268,22 @@ var seqG4 = new MockSeq([new MockTrack([sh], {})], [new MockTrack([], {})]);
 r = runCommand(makeApp(seqG4, makeQe(seqG4)), makeQe(seqG4));
 ok(r.ok === false && r.message.indexOf('QE clip mismatch') !== -1, 'a ticks mismatch beyond the epsilon skips the clip', r.message);
 ok(sh.removeCalls === 0, 'the mismatched clip is not touched');
+
+/* ---------- half-frame matcher (the audit fix) ---------- */
+
+console.log('half-frame matcher:');
+/* 60 fps: a frame is ~16.7 ms, so the old fixed 20 ms window covered a whole
+   frame. Two same-named clips one frame apart: the matcher must take the
+   clip at the DOM start, never the earlier one (the name cross-check cannot
+   save it — the names are identical). */
+var fps60 = Math.round(TPS / 60); /* ticks per frame */
+var dupA = new MockClip('dup', ['AE.ADBE Opacity', 'AE.ADBE Motion'], { startSec: 0, durSec: 1 });
+var dupB = new MockClip('dup', ['AE.ADBE Opacity', 'AE.ADBE Motion', 'AE.ADBE Tint'], { startSec: fps60 / TPS, durSec: 1, selected: true });
+var seqDup = new MockSeq([new MockTrack([dupA, dupB], {})], [new MockTrack([], {})], { timebase: fps60 });
+r = runCommand(makeApp(seqDup, makeQe(seqDup)), makeQe(seqDup));
+ok(r.ok === true && r.message.indexOf('Removed 1 effect component(s) from 1 clip(s).') === 0, 'on a 60 fps timeline the target clip is matched, not the frame-earlier twin', r.message);
+ok(dupB.removeCalls === 1 && dupB.components.numItems === 2, 'the selected (later) twin is cleaned', String(dupB.removeCalls));
+ok(dupA.removeCalls === 0 && dupA.components.numItems === 2, 'the earlier twin is never touched');
 
 /* ---------- scoping and failures ---------- */
 

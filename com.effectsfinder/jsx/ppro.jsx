@@ -219,11 +219,13 @@ function EF_collectCommands(folder, source, seen, out) {
 }
 
 /*
- * Premiere version stamp in the cache (db-app.txt). null — file missing or
- * unreadable.
+ * Per-kind Premiere version stamp in the cache (db-app-<kind>.txt — one per
+ * db-<kind>.json, so rebuilding one kind never marks the other three fresh).
+ * null — file missing or unreadable. The legacy shared db-app.txt is only
+ * ever deleted (resetCache), never read or written.
  */
-function EF_cacheStamp(folder) {
-  var stampFile = new File(folder.fsName + "/db-app.txt");
+function EF_cacheStamp(folder, kind) {
+  var stampFile = new File(folder.fsName + "/db-app-" + kind + ".txt");
   if (!stampFile.exists) return null;
   stampFile.encoding = "UTF-8";
   if (!stampFile.open("r")) return null;
@@ -247,10 +249,14 @@ function EF_readKindCache(folder, kind) {
 }
 
 /*
- * Find the QE track item whose start matches startSeconds (20 ms tolerance).
- * QE also enumerates gaps between clips (type === 'Empty') — those are skipped.
+ * Find the QE track item whose start matches startSeconds. tolSeconds must
+ * be under half a frame (EF_frameSeconds(seq) / 2, the same window the cut
+ * detection uses): adjacent clips never start closer than one full frame,
+ * so a flash-frame neighbour cannot fall into the window (a fixed 20 ms one
+ * did on ≥50 fps timelines). QE also enumerates gaps between clips
+ * (type === 'Empty') — those are skipped.
  */
-function EF_qeClipAt(qeTrack, startSeconds) {
+function EF_qeClipAt(qeTrack, startSeconds, tolSeconds) {
   var numItems = 0;
   try { numItems = qeTrack.numItems; } catch (eNum) { return null; }
   for (var i = 0; i < numItems; i++) {
@@ -263,7 +269,7 @@ function EF_qeClipAt(qeTrack, startSeconds) {
     var ticks = null;
     try { ticks = item.start.ticks; } catch (eStart) { ticks = null; }
     if (ticks === null) continue;
-    if (Math.abs(EF_ticksToSeconds(ticks) - startSeconds) < 0.02) return item;
+    if (Math.abs(EF_ticksToSeconds(ticks) - startSeconds) < tolSeconds) return item;
   }
   return null;
 }
@@ -660,10 +666,10 @@ function EF_applyTransitionAtCut(seq, qeSeq, fx, cut, tol, durationFrames, fps, 
   var qeClip = null;
   var atStart = false;
   if (cut.hasRight) {
-    qeClip = EF_qeClipAt(qeTrack, cut.rightClip.start.seconds);
+    qeClip = EF_qeClipAt(qeTrack, cut.rightClip.start.seconds, tol);
     atStart = true;
   } else if (cut.hasLeft) {
-    qeClip = EF_qeClipAt(qeTrack, cut.leftClip.start.seconds);
+    qeClip = EF_qeClipAt(qeTrack, cut.leftClip.start.seconds, tol);
     atStart = false;
   }
   if (!qeClip) return { ok: false, unverified: false, reason: 'QE clip not found at the edit point.' };
@@ -776,7 +782,7 @@ function EF_transitionFailMsg(stats, fxName) {
  * polling (~1.2 s per apply call in total), so a slowly attaching effect is
  * not reported as a failure.
  */
-function EF_applyEffectsToClips(qeSeq, fx, targets, kind) {
+function EF_applyEffectsToClips(seq, qeSeq, fx, targets, kind) {
   var stats = { applied: 0, failed: 0, skippedLocked: 0, verified: true };
   /* Clips where the add call succeeded but the effect is not visible yet:
      { clip, before } pairs awaiting the attach. */
@@ -789,7 +795,7 @@ function EF_applyEffectsToClips(qeSeq, fx, targets, kind) {
     var qeTrack = t.trackType === 'video'
       ? qeSeq.getVideoTrackAt(t.trackIndex)
       : qeSeq.getAudioTrackAt(t.trackIndex);
-    var qeClip = EF_qeClipAt(qeTrack, t.clip.start.seconds);
+    var qeClip = EF_qeClipAt(qeTrack, t.clip.start.seconds, EF_frameSeconds(seq) / 2);
     if (!qeClip) { stats.failed++; continue; }
 
     var addWorked = false;
@@ -882,31 +888,33 @@ $._EFF_ = {
   /*
    * Effect list. Enumerating through QE takes tens of seconds on some
    * Premiere builds, therefore:
-   *   - read the per-kind cache (db-<kind>.json) — instant;
-   *   - if there is no cache, the page requests kinds (listKind) and gets
-   *     results as they become ready;
-   *   - a cache from a previous Premiere version (db-app.txt) is not thrown
-   *     away: it is returned with stale:true — the page shows it and quietly
-   *     rebuilds the database;
+   *   - read the per-kind caches (db-<kind>.json) — instant;
+   *   - if there is no cache at all, the page requests kinds (listKind) and
+   *     gets results as they become ready;
+   *   - a cache from a previous Premiere version (db-app-<kind>.txt) is not
+   *     thrown away: it is returned with stale:true — the page shows it and
+   *     quietly rebuilds the database;
    *   - a full reset happens only via "refresh" (resetCache).
    */
   getDatabase: function () {
     try {
       var folder = EF_dataFolder();
       var appVersion = String(app.version);
-      var stamp = EF_cacheStamp(folder);
-      if (stamp === null) return EF_ok({ missing: true });
-
-      var parts = [];
       var order = ['vfx', 'afx', 'vtr', 'atr'];
+      var parts = [];
+      var present = 0;
+      var stale = false;
       for (var i = 0; i < order.length; i++) {
-        var text = EF_readKindCache(folder, order[i]);
-        if (text === null) return EF_ok({ missing: true });
-        parts.push('"' + order[i] + '":' + text);
+        var kind = order[i];
+        var text = EF_readKindCache(folder, kind);
+        if (text === null) { stale = true; continue; } /* kind not cached yet — the page rebuilds it */
+        present++;
+        if (EF_cacheStamp(folder, kind) !== appVersion) stale = true;
+        parts.push('"' + kind + '":' + text);
       }
-
+      if (present === 0) return EF_ok({ missing: true });
       var payload = '{"app":"' + EF_escapeJson(appVersion) + '","kinds":{' + parts.join(",") + '}}';
-      return EF_ok({ json: payload, stale: stamp !== appVersion });
+      return EF_ok({ json: payload, stale: stale });
     } catch (e) {
       return EF_err('Effect list cache: ' + e.toString());
     }
@@ -922,7 +930,7 @@ $._EFF_ = {
     try {
       var folder = EF_dataFolder();
       /* A fresh kind cache answers instantly — QE is not started at all. */
-      if (EF_cacheStamp(folder) === String(app.version)) {
+      if (EF_cacheStamp(folder, kind) === String(app.version)) {
         var cached = EF_readKindCache(folder, kind);
         if (cached !== null) return EF_ok({ kind: kind, namesJson: cached, cached: true });
       }
@@ -947,17 +955,23 @@ $._EFF_ = {
       }
 
       try {
+        var wroteKind = false;
         var writer = new File(folder.fsName + "/db-" + kind + ".json");
         writer.encoding = "UTF-8";
         if (writer.open("w")) {
           writer.write(EF_json(names));
           writer.close();
+          wroteKind = true;
         }
-        var stamp = new File(folder.fsName + "/db-app.txt");
-        stamp.encoding = "UTF-8";
-        if (stamp.open("w")) {
-          stamp.write(String(app.version));
-          stamp.close();
+        /* The stamp is written only after the kind file was written: a
+           failed write must not pin the previous version's file as fresh. */
+        if (wroteKind) {
+          var stamp = new File(folder.fsName + "/db-app-" + kind + ".txt");
+          stamp.encoding = "UTF-8";
+          if (stamp.open("w")) {
+            stamp.write(String(app.version));
+            stamp.close();
+          }
         }
       } catch (eWrite) { /* cache is not critical */ }
 
@@ -971,7 +985,11 @@ $._EFF_ = {
   resetCache: function () {
     try {
       var folder = EF_dataFolder();
-      var names = ["db-app.txt", "db-vfx.json", "db-afx.json", "db-vtr.json", "db-atr.json"];
+      /* Per-kind stamps + kind files, plus the legacy shared db-app.txt
+         (pre-per-kind layout) so an upgrade from the old format is clean. */
+      var names = ["db-app.txt",
+        "db-app-vfx.txt", "db-app-afx.txt", "db-app-vtr.txt", "db-app-atr.txt",
+        "db-vfx.json", "db-afx.json", "db-vtr.json", "db-atr.json"];
       for (var i = 0; i < names.length; i++) {
         try {
           var file = new File(folder.fsName + "/" + names[i]);
@@ -1210,7 +1228,7 @@ $._EFF_ = {
         return EF_err(EF_transitionFailMsg(stats, res.fxName));
       }
 
-      var stats2 = EF_applyEffectsToClips(qeSeq, res.fx, targets, kind);
+      var stats2 = EF_applyEffectsToClips(seq, qeSeq, res.fx, targets, kind);
       if (stats2.applied > 0) {
         return EF_applyReport(stats2, res.fxName, kind, null, 'clips', skippedByType);
       }
