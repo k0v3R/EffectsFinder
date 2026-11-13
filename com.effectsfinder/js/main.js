@@ -787,20 +787,22 @@
   /* ---------- session reset ---------- */
 
   /* Closing the window (Esc, outside click, hotkey, apply) or showing it
-     again always starts from a clean bar: query and modes are reset. */
-  function resetSession() {
+     again always starts from a clean bar: query and modes are reset.
+     With cmd=true the reset lands directly in the command mode (the command
+     hotkey) — one render, no intermediate search frame. */
+  function resetSession(cmd) {
     state.query = '';
     state.favMode = false;
     state.recentMode = false;
-    state.cmdMode = false;
+    state.cmdMode = !!cmd;
     state.cmdFavMode = false;
     state.cmdRecentMode = false;
     state.highlighted = 0;
     if (els.search) {
       els.search.value = '';
-      els.search.placeholder = t('searchPlaceholder');
     }
     syncTypingState();
+    syncPlaceholder(); /* picks the command-mode placeholder when cmd=true */
     syncCmdState();
     syncFavBtn();
     applyStaticTexts();
@@ -1210,8 +1212,9 @@
         if (msg.type === 'hello') {
           /* the current combo is read by the settings panel */
         } else if (msg.type === 'shown') {
-          resetSession();
-          if (msg.cmd) toggleCmdMode(true); /* opened by the command hotkey */
+          /* msg.cmd: opened by the command hotkey — the mode is applied inside
+             the reset so there is a single render, with no search-mode flash. */
+          resetSession(!!msg.cmd);
           focusSearch();
           EFBridge.log('shown, items=' + state.items.length);
           refreshPrefs();

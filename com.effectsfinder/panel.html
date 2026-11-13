@@ -172,7 +172,7 @@
           searchStrict: state.searchStrict, position: state.position
         }) } });
       } else if (name === 'getHotkeyText') {
-        cb({ ok: true, data: { text: args[0] === 2 ? '3,32,Ctrl+Alt+Space' : '2,32,Ctrl+Space' } });
+        cb({ ok: true, data: { text: args[0] === 2 ? '1,32,Alt+Space' : '2,32,Ctrl+Space' } });
       } else {
         cb({ ok: true, data: {} });
       }

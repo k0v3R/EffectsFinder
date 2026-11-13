@@ -98,7 +98,7 @@
 > (`toggleCmdRecentMode`, `renderCommands` resolves ids against
 > `state.commandsList`), command rows have a ☆ (`toggleCmdFavAt`), a successful
 > `runCommand` records `pushCmdRecent`, the panel "Clear recent" clears both
-> recents lists. A **second global hotkey** (default `Ctrl+Alt+Space`,
+> recents lists. A **second global hotkey** (default `Alt+Space`,
 > `hotkey2.txt` in `%APPDATA%\EffectsFinder`, shell constant
 > `DefaultHotkey2Text`) opens the window directly in command mode: the low
 > level hook matches both combos, `ShowAtCursor(bool cmdMode)` posts
@@ -840,7 +840,7 @@ gitignored — see `.gitignore`). Zip backups are superseded by commits.
   panel are mock-browser-verified (2026-11-07: mode toggle, collapsed empty
   state, cmd favorites/recents, ☆ rows, Esc cascade, panel capture, compact
   hotkey fields, long-backslash icon) and the exe selftest passes (both
-  combos); **live-pending: `Ctrl+Alt+Space` end-to-end, `hotkey2.txt`
+  combos); **live-pending: `Alt+Space` end-to-end, `hotkey2.txt`
   saving through the panel, cmd favs/recents in the live window**. Plus the
   still-pending 0.8.2 items: window position (cursor/center/custom), the
   transition semantics (all cut points of the selection), apply latency

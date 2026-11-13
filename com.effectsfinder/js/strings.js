@@ -22,7 +22,7 @@
     favoritesEmpty: 'No favorites yet',
     noDatabase: 'Effects are not loaded — see shell.log',
 
-    settingsHotkey: 'Hotkey',
+    settingsHotkey: 'Search Hotkey',
     settingsHotkeyCommand: 'Command hotkey',
     settingsScale: 'Scale',
     settingsPosition: 'Position',

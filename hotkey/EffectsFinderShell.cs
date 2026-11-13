@@ -33,7 +33,8 @@ namespace EffectsFinder
     {
         internal const string DefaultHotkeyText = "2,32,Ctrl+Space";
         /* The command hotkey: opens the window directly in command mode. */
-        internal const string DefaultHotkey2Text = "3,32,Ctrl+Alt+Space";
+        /* 2026-11-13: was 3,32,Ctrl+Alt+Space. */
+        internal const string DefaultHotkey2Text = "1,32,Alt+Space";
         internal const string AppVersion = "0.8.6";
 
         /* Form reference: Application.Run without a MainForm will not hold one. */
@@ -1164,6 +1165,13 @@ webView.CoreWebView2.NavigationCompleted += delegate
                time". */
             suppressDeactivateUntil = DateTime.UtcNow.AddMilliseconds(700);
 
+            /* The mode must reach the page BEFORE the window becomes visible —
+               posting "shown" after Show() let the page paint one frame of the
+               search mode before switching to the command mode (2026-11-13). */
+            PostToPage(cmdMode
+                ? "{\"type\":\"shown\",\"cmd\":true}"
+                : "{\"type\":\"shown\"}");
+
             Show();
             TopMost = true;
             ForceForeground();
@@ -1187,9 +1195,6 @@ webView.CoreWebView2.NavigationCompleted += delegate
                 }
             }
             catch { /* ignore */ }
-            PostToPage(cmdMode
-                ? "{\"type\":\"shown\",\"cmd\":true}"
-                : "{\"type\":\"shown\"}");
             Program.Log(dataDir, "shown (cmd=" + (cmdMode ? "1" : "0") +
                 ", ready=" + WebViewReady + ", loaded=" + PageLoaded + ")");
         }
