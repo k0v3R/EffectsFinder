@@ -1,6 +1,7 @@
 /*
  * EffectsFinder — window/panel logic.
- * Dependencies: js/bridge.js (transport), js/strings.js (strings), js/search.js (search).
+ * Dependencies: js/bridge.js (transport), js/strings.js (strings), js/search.js (search),
+ * js/modes.js (window mode state machine).
  *
  * Window: a 300×45 bar that expands into a list grouped by effect kind while
  * typing; the window itself has no settings — they live in the dockable CEP
@@ -68,11 +69,7 @@
     cmdRecents: [],                  // recent commands (same id format)
     kinds: { vfx: true, afx: true, vtr: true, atr: true },
     query: '',
-    favMode: false,
-    recentMode: false,
-    cmdMode: false,                  // command mode: lupa click / ` key toggle
-    cmdFavMode: false,               // command favorites (star in command mode)
-    cmdRecentMode: false,            // command recents (dblclick in command mode)
+    mode: EFModes.MODES.SEARCH,      // single source of truth: one of six, see js/modes.js
     searchStrict: false,
     position: 'cursor',
     commandsList: null,
@@ -302,9 +299,9 @@
      favorites > recents > search. */
   function syncPlaceholder() {
     if (!els.search) return;
-    if (state.cmdMode) {
-      if (state.cmdFavMode) { els.search.placeholder = t('cmdFavPlaceholder'); return; }
-      if (state.cmdRecentMode) { els.search.placeholder = t('cmdRecentPlaceholder'); return; }
+    if (EFModes.isCmdFamily(state.mode)) {
+      if (state.mode === EFModes.MODES.CMD_FAV) { els.search.placeholder = t('cmdFavPlaceholder'); return; }
+      if (state.mode === EFModes.MODES.CMD_RECENT) { els.search.placeholder = t('cmdRecentPlaceholder'); return; }
       els.search.placeholder = t('commandPlaceholder');
       return;
     }
@@ -312,8 +309,8 @@
       els.search.placeholder = t('commandPlaceholder');
       return;
     }
-    if (state.favMode) { els.search.placeholder = t('favPlaceholder'); return; }
-    if (state.recentMode) { els.search.placeholder = t('recentPlaceholder'); return; }
+    if (state.mode === EFModes.MODES.FAV) { els.search.placeholder = t('favPlaceholder'); return; }
+    if (state.mode === EFModes.MODES.RECENT) { els.search.placeholder = t('recentPlaceholder'); return; }
     els.search.placeholder = t('searchPlaceholder');
   }
 
@@ -403,6 +400,19 @@
     if (!visible) els.list.innerHTML = '';
   }
 
+  /* The empty-state block — one markup and one shutdown sequence for every
+     list (this used to be eight inline copies). */
+  function emptyHtml(key) {
+    return '<div class="empty">' + EFSearch.escapeHtml(t(key)) + '</div>';
+  }
+
+  function renderEmpty(key) {
+    els.list.innerHTML = emptyHtml(key);
+    showList(true);
+    state.visible = [];
+    applyWindowSize();
+  }
+
   function renderResults(entries) {
     var groups = EFSearch.groupByKind(entries);
     state.visible = [];
@@ -422,7 +432,7 @@
     }
 
     if (!state.visible.length) {
-      html = '<div class="empty">' + EFSearch.escapeHtml(t('nothingFound')) + '</div>';
+      html = emptyHtml('nothingFound');
     }
 
     els.list.innerHTML = html;
@@ -459,7 +469,7 @@
    */
   function renderCommands() {
     /* In the mode there is no ` prefix in the input — the whole query filters. */
-    var rest = state.cmdMode ? state.query : (EFCommands.restOfQuery(state.query) || '');
+    var rest = EFModes.isCmdFamily(state.mode) ? state.query : (EFCommands.restOfQuery(state.query) || '');
     rest = rest.replace(/^\s+|\s+$/g, '');
     /* "all" (any case, any keyboard layout) is the show-all keyword: it
        empties the query for the engine — no token matching, the wide
@@ -469,7 +479,7 @@
 
     function draw(list) {
       /* Command recents: the dblclick sub-mode on an empty query. */
-      if (state.cmdMode && state.cmdRecentMode && !q) {
+      if (state.mode === EFModes.MODES.CMD_RECENT && !q) {
         var recentEntries = [];
         for (var ri = 0; ri < state.cmdRecents.length && recentEntries.length < RECENTS_MAX; ri++) {
           for (var ci = 0; ci < list.length; ci++) {
@@ -480,10 +490,7 @@
           }
         }
         if (!recentEntries.length) {
-          els.list.innerHTML = '<div class="empty">' + EFSearch.escapeHtml(t('cmdRecentEmpty')) + '</div>';
-          showList(true);
-          state.visible = [];
-          applyWindowSize();
+          renderEmpty('cmdRecentEmpty');
           return;
         }
         renderRecentList(recentEntries);
@@ -499,14 +506,11 @@
         kinds: { cmd: true },
         favorites: state.cmdFavs,
         recents: state.cmdRecents,
-        onlyFavorites: state.cmdFavMode,
+        onlyFavorites: state.mode === EFModes.MODES.CMD_FAV,
         limit: q ? 50 : 500
       });
-      if (!results.length && state.cmdFavMode && !q) {
-        els.list.innerHTML = '<div class="empty">' + EFSearch.escapeHtml(t('cmdFavoritesEmpty')) + '</div>';
-        showList(true);
-        state.visible = [];
-        applyWindowSize();
+      if (!results.length && state.mode === EFModes.MODES.CMD_FAV && !q) {
+        renderEmpty('cmdFavoritesEmpty');
         return;
       }
       renderResults(results);
@@ -514,10 +518,7 @@
 
     if (state.commandsList) { draw(state.commandsList); return; }
 
-    els.list.innerHTML = '<div class="empty">' + EFSearch.escapeHtml(t('loadingCommands')) + '</div>';
-    showList(true);
-    state.visible = [];
-    applyWindowSize();
+    renderEmpty('loadingCommands');
     if (state.commandsLoading) return;
 
     state.commandsLoading = true;
@@ -530,7 +531,7 @@
         setStatus(t('statusError', [res && res.error ? res.error : t('unknownError')]), 'err');
       }
       /* The query may have changed while the list was loading. */
-      if (state.cmdMode || EFCommands.isCommandQuery(state.query)) renderCommands();
+      if (EFModes.isCmdFamily(state.mode) || EFCommands.isCommandQuery(state.query)) renderCommands();
     });
   }
 
@@ -540,8 +541,7 @@
 
     /* Empty query opens the list only in a list mode; a bare command mode
        (like the bare search) keeps the bar collapsed. */
-    if (empty && !state.favMode && !state.recentMode &&
-        !(state.cmdMode && (state.cmdFavMode || state.cmdRecentMode))) {
+    if (empty && (state.mode === EFModes.MODES.SEARCH || state.mode === EFModes.MODES.CMD)) {
       /* Window: empty query — just the search bar. */
       state.visible = [];
       showList(false);
@@ -552,12 +552,12 @@
     /* Command mode: entered by clicking the lead icon or by the ` key
        (the character itself never lands in the input). Effects are not
        searched in this mode, and the effect database is not required. */
-    if (state.cmdMode || (window.EFCommands && EFCommands.isCommandQuery(query))) {
+    if (EFModes.isCmdFamily(state.mode) || (window.EFCommands && EFCommands.isCommandQuery(query))) {
       renderCommands();
       return;
     }
 
-    if (empty && state.recentMode) {
+    if (empty && state.mode === EFModes.MODES.RECENT) {
       var recentList = [];
       for (var ri = 0; ri < state.recents.length && recentList.length < RECENTS_MAX; ri++) {
         var recentEntry = itemById(state.recents[ri]);
@@ -565,10 +565,7 @@
         recentList.push({ item: recentEntry, score: 0, indices: [] });
       }
       if (!recentList.length) {
-        els.list.innerHTML = '<div class="empty">' + EFSearch.escapeHtml(t('recentEmpty')) + '</div>';
-        showList(true);
-        state.visible = [];
-        applyWindowSize();
+        renderEmpty('recentEmpty');
         return;
       }
       renderRecentList(recentList);
@@ -576,31 +573,23 @@
     }
 
     if (state.loading && !state.items.length) {
-      els.list.innerHTML = '<div class="empty">' + EFSearch.escapeHtml(t('loadingEffects')) + '</div>';
-      showList(true);
-      state.visible = [];
-      applyWindowSize();
+      renderEmpty('loadingEffects');
       return;
     }
 
     if (!state.items.length && !state.mock) {
-      els.list.innerHTML = '<div class="empty">' + EFSearch.escapeHtml(t('noDatabase')) + '</div>';
-      showList(true);
-      state.visible = [];
-      applyWindowSize();
+      renderEmpty('noDatabase');
       return;
     }
 
     var results;
     if (empty) {
+      /* An empty query reaching this point means the favorites mode. */
       results = EFSearch.search(state.items, '', {
         kinds: state.kinds, favorites: state.favs, onlyFavorites: true, limit: 500
       });
       if (!results.length) {
-        els.list.innerHTML = '<div class="empty">' + EFSearch.escapeHtml(t('favoritesEmpty')) + '</div>';
-        showList(true);
-        state.visible = [];
-        applyWindowSize();
+        renderEmpty('favoritesEmpty');
         return;
       }
     } else {
@@ -608,7 +597,7 @@
         kinds: state.kinds,
         favorites: state.favs,
         recents: state.recents,
-        onlyFavorites: state.favMode,
+        onlyFavorites: state.mode === EFModes.MODES.FAV,
         strict: state.searchStrict,
         limit: 200
       });
@@ -766,16 +755,13 @@
         syncPlaceholder();
         render();
         focusSearch();
-      } else if (state.cmdFavMode) {
-        toggleCmdFavMode(false);
-      } else if (state.cmdRecentMode) {
-        toggleCmdRecentMode(false);
-      } else if (state.recentMode) {
-        toggleRecentMode(false);
-      } else if (state.favMode) {
-        toggleFavMode(false);
-      } else if (state.cmdMode) {
-        toggleCmdMode(false);
+      } else if (state.mode !== EFModes.MODES.SEARCH) {
+        /* Escape steps one mode down (cmdFav/cmdRecent → cmd, the rest →
+           search); leaving the favorites or command modes also focuses the
+           input, as the old toggles did. */
+        var left = state.mode;
+        setMode(EFModes.parentOf(left));
+        if (left === EFModes.MODES.FAV || left === EFModes.MODES.CMD || left === EFModes.MODES.CMD_FAV) focusSearch();
       } else if (state.shell) {
         EFBridge.hide();
       } else if (els.search) {
@@ -792,11 +778,7 @@
      hotkey) — one render, no intermediate search frame. */
   function resetSession(cmd) {
     state.query = '';
-    state.favMode = false;
-    state.recentMode = false;
-    state.cmdMode = !!cmd;
-    state.cmdFavMode = false;
-    state.cmdRecentMode = false;
+    state.mode = cmd ? EFModes.MODES.CMD : EFModes.MODES.SEARCH;
     state.highlighted = 0;
     if (els.search) {
       els.search.value = '';
@@ -813,89 +795,25 @@
 
   /* The lead icon reflects the command mode: magnifier ↔ backtick. */
   function syncCmdState() {
-    if (els.app) els.app.classList.toggle('cmdmode', !!state.cmdMode);
+    if (els.app) els.app.classList.toggle('cmdmode', EFModes.isCmdFamily(state.mode));
   }
 
   /* The star button is lit in the effect favorites mode and, inside the
      command mode, in the command favorites mode. */
   function syncFavBtn() {
     if (els.favBtn) {
-      els.favBtn.classList.toggle('on', state.favMode || (state.cmdMode && state.cmdFavMode));
+      els.favBtn.classList.toggle('on',
+        state.mode === EFModes.MODES.FAV || state.mode === EFModes.MODES.CMD_FAV);
     }
   }
 
-  function toggleFavMode(force) {
-    if (state.cmdMode) { toggleCmdFavMode(force); return; }
-    state.favMode = (force === undefined) ? !state.favMode : !!force;
-    if (state.favMode) {
-      state.recentMode = false;
-      state.cmdMode = false;
-      syncCmdState();
-    }
+  /* The single writer of state.mode. The transitions themselves are pure
+     tables in js/modes.js — one per input (star, double click, lead icon /
+     the ` key, Escape) — so no mode can ever be left halfway. */
+  function setMode(mode) {
+    state.mode = mode;
     state.highlighted = 0;
-    syncFavBtn();
-    syncPlaceholder();
-    render();
-    focusSearch();
-  }
-
-  /* Double click on the empty input — show/hide recents. */
-  function toggleRecentMode(force) {
-    state.recentMode = (force === undefined) ? !state.recentMode : !!force;
-    if (state.recentMode) {
-      state.favMode = false;
-      state.cmdMode = false;
-      syncCmdState();
-    }
-    state.highlighted = 0;
-    syncFavBtn();
-    syncPlaceholder();
-    render();
-  }
-
-  /* Command mode: by clicking the lead icon (magnifier ↔ backtick) or by
-     the ` key — the character itself never lands in the input. */
-  function toggleCmdMode(force) {
-    state.cmdMode = (force === undefined) ? !state.cmdMode : !!force;
-    if (state.cmdMode) {
-      state.favMode = false;
-      state.recentMode = false;
-    } else {
-      state.cmdFavMode = false;
-      state.cmdRecentMode = false;
-    }
     syncCmdState();
-    state.highlighted = 0;
-    syncFavBtn();
-    syncPlaceholder();
-    render();
-    focusSearch();
-  }
-
-  /* Sub-modes of the command mode, mirroring the effect favorites and
-     recents: the star button and the double click on the empty input. */
-  function toggleCmdFavMode(force) {
-    state.cmdFavMode = (force === undefined) ? !state.cmdFavMode : !!force;
-    if (state.cmdFavMode) {
-      state.cmdRecentMode = false;
-      state.favMode = false;
-      state.recentMode = false;
-    }
-    state.highlighted = 0;
-    syncFavBtn();
-    syncPlaceholder();
-    render();
-    focusSearch();
-  }
-
-  function toggleCmdRecentMode(force) {
-    state.cmdRecentMode = (force === undefined) ? !state.cmdRecentMode : !!force;
-    if (state.cmdRecentMode) {
-      state.cmdFavMode = false;
-      state.favMode = false;
-      state.recentMode = false;
-    }
-    state.highlighted = 0;
     syncFavBtn();
     syncPlaceholder();
     render();
@@ -1086,14 +1004,15 @@
           v = v.split('`').join('');
           toggle = true;
         }
-        if (!state.cmdMode && v && EFCommands.isCommandQuery(v)) {
+        if (!EFModes.isCmdFamily(state.mode) && v && EFCommands.isCommandQuery(v)) {
           v = EFCommands.restOfQuery(v);
           toggle = true;
         }
         if (toggle) {
           els.search.value = v;
           state.query = v;
-          toggleCmdMode();
+          setMode(EFModes.nextCmdToggle(state.mode));
+          focusSearch();
           return;
         }
         state.query = els.search.value;
@@ -1110,15 +1029,17 @@
         if (e.ctrlKey || e.metaKey || e.altKey) return;
         if (e.code === 'Backquote' || e.key === '`') {
           e.preventDefault();
-          if (!e.repeat) toggleCmdMode();
+          if (!e.repeat) {
+            setMode(EFModes.nextCmdToggle(state.mode));
+            focusSearch();
+          }
         }
       });
 
       /* Double click on the empty input — recents (up to 3 items). */
       els.search.addEventListener('dblclick', function () {
         if (els.search.value) return;
-        if (state.cmdMode) toggleCmdRecentMode();
-        else toggleRecentMode();
+        setMode(EFModes.nextRecentToggle(state.mode));
       });
     }
 
@@ -1186,12 +1107,16 @@
         var down = leadDown;
         leadDown = null;
         if (down && down.dragged) return;
-        toggleCmdMode();
+        setMode(EFModes.nextCmdToggle(state.mode));
+        focusSearch();
       });
     }
 
     if (els.favBtn) {
-      els.favBtn.addEventListener('click', function () { toggleFavMode(); });
+      els.favBtn.addEventListener('click', function () {
+        setMode(EFModes.nextFavToggle(state.mode));
+        focusSearch();
+      });
     }
     if (els.clearInput) {
       els.clearInput.addEventListener('click', function () {

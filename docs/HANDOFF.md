@@ -1,5 +1,38 @@
 # EffectsFinder — handoff: the plugin (current state)
 
+> **2026-11-13.** Mode-state refactor (audit item 4, docs/AUDIT.md): the
+> window's five mutually exclusive booleans (`favMode`/`recentMode`/
+> `cmdMode`/`cmdFavMode`/`cmdRecentMode`) and the five hand-excluding
+> `toggle*` functions are replaced by a single `state.mode` string — one of
+> `search`/`fav`/`recent`/`cmd`/`cmdFav`/`cmdRecent` — so an invalid flag
+> combination is structurally impossible. New `js/modes.js` (global
+> `EFModes`, same UMD pattern as `EFCommands`, DOM-free) holds the pure
+> transition tables: `nextFavToggle` (star), `nextRecentToggle` (dblclick),
+> `nextCmdToggle` (lead icon / `` ` `` key / paste fallback), `parentOf`
+> (the Esc ladder) and `isCmdFamily` (what the old `state.cmdMode` reads
+> meant). `setMode()` in `main.js` is the single writer of `state.mode`
+> (syncs + one render); `resetSession(cmd)` assigns the mode directly —
+> still a single render. The eight inline "empty" list blocks collapse
+> into `emptyHtml()`/`renderEmpty()` helpers. Behavior unchanged,
+> including the `focusSearch()` asymmetry of the old toggles and
+> Esc-clears-text-before-exiting-mode; verified by the new
+> `tools/test-modes.js` (full 4×6 transition table — 63 checks) and a
+> mock-mode browser pass (all six modes, the Esc ladder, the paste
+> fallback, row-star favorites). No version bump.
+
+> **2026-11-13.** Removed the local `js/CSInterface.js` stub (audit item 3,
+> docs/AUDIT.md): it was a 43-line hand-written facade over
+> `window.__adobe_cep__`, not the Adobe library the file map claimed
+> ("third-party; do not edit"). `js/bridge.js` now calls
+> `window.__adobe_cep__` directly (like the launcher always did): the CEP
+> branch of `EFBridge.evalScript` checks `__adobe_cep__` itself instead of
+> `typeof CSInterface`, and `ensureHostLoaded` uses the new `cepSystemPath()`
+> helper — normalization identical to `sysPath()` in `launcher/index.html`
+> (this also fixes the stub's missing Windows drive-letter fix, `/C:/…` →
+> `C:/…`). Dead `getExtensionID`/`getHostEnvironment` go away with the file;
+> script tags removed from `index.html` and `panel.html`. No behavior change
+> in CEP or the shell.
+
 > **2026-11-13.** Transport stack unified (audit item 2, docs/AUDIT.md):
 > `t()`, `parseHostResult()`, `hostCall()`, `ensureHostLoaded()` now live
 > **only in `js/bridge.js`** (`EFBridge`), which both pages already loaded —
@@ -272,6 +305,16 @@ after reinstall to guarantee the fresh panel page — do the same for any
 same-version panel change, leaving `?v=` untouched (see also §9 pitfall 2).
 
 ### 2.6 What 0.8.3 changed — the command mode UI and host plumbing (2026-11-06; the Smart Bins / Auto Bins scripts: HANDOFF-COMMANDS.md §2.6)
+
+> **2026-11-13 update (audit item 4):** the mode flags described below are
+> gone — `state.mode` is a single string (`search`/`fav`/`recent`/`cmd`/
+> `cmdFav`/`cmdRecent`; tables in `js/modes.js`, Node-tested by
+> `tools/test-modes.js`), `setMode()` is the only writer, and the five
+> `toggle*` functions are deleted (call sites use
+> `EFModes.nextFavToggle`/`nextRecentToggle`/`nextCmdToggle`/`parentOf`;
+> `isCmdFamily(mode)` replaces `state.cmdMode` reads). The Esc order and
+> everything user-visible are unchanged — see the 2026-11-13 entry at the
+> top of this file.
 
 > **0.8.5 update (2026-11-07, second pass):** the mode no longer lists
 > commands on an empty query (bar stays collapsed, like the bare search) and
@@ -634,11 +677,11 @@ com.effectsfinder/
   index.html                          search-window page
   panel.html                          dockable settings panel (inline script)
   css/style.css                       dark theme
-  js/CSInterface.js                   Adobe CEP bridge (third-party; do not edit)
-  js/bridge.js                        transport: CEP evalScript or shell messages; shared call stack (t/parseHostResult/hostCall/ensureHostLoaded, mock hook)
+  js/bridge.js                        transport: CEP evalScript (direct __adobe_cep__) or shell messages; shared call stack (t/parseHostResult/hostCall/ensureHostLoaded, mock hook)
   js/strings.js                       EN UI strings (English only — no i18n)
   js/search.js                        search + grouping + hidden pseudo-effects filter (Node-tested)
   js/commands.js                      command-mode prefix detection (` / ё) (Node-tested)
+  js/modes.js                         window mode state machine: 6 modes + transition tables (Node-tested)
   js/main.js                          window logic: rendering, favorites, recents, sizing, filter wiring
   commands/Smart Bins.jsx             built-in command: sort into numbered category bins with
                                       service sub-bins (Graphics/Other) and name-mask audio
@@ -675,6 +718,7 @@ scripts/uninstall-complete.ps1        complete uninstall: every install location
                                       caches/logs, tab entries in the Premiere workspace layouts
 tools/test-search.js                  search/grouping/hidden-filter tests — 69
 tools/test-commands.js                command-mode tests (prefix, filtering, layout, "all") — 34
+tools/test-modes.js                   window mode state machine tests (transitions, Esc ladder) — 63
 tools/test-launcher.js                launcher mailbox tests (sweep, envelope) — 33
 tools/test-strings.js                 UI strings tests (substitution + used keys) — 5
 tools/test-smart-bins.js              Smart Bins tests (mock Premiere project) — 189

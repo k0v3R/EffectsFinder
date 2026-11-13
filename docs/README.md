@@ -292,11 +292,11 @@ com.effectsfinder/
   index.html                          страница окна поиска (SVG-иконки)
   panel.html                          докируемая панель настроек (инлайн-скрипт)
   css/style.css                       тёмная минималистичная тема
-  js/CSInterface.js                   мост CEP (для панели)
-  js/bridge.js                        транспорт: CEP-evalScript или сообщения оболочке
+  js/bridge.js                        транспорт: CEP-evalScript (напрямую через __adobe_cep__) или сообщения оболочке
   js/strings.js                       строки интерфейса (EN)
   js/search.js                        поиск + группировка по типам + фильтр скрытых псевдоэффектов (тесты в Node)
   js/commands.js                      режим команд: распознавание префикса ` / ё (тесты в Node)
+  js/modes.js                         машина состояний окна: 6 режимов + таблицы переходов (тесты в Node)
   js/main.js                          логика окна: рендер, избранное, недавние, размеры
   commands/Smart Bins.jsx             встроенная команда: раскладка по категориям (UTF-8 с BOM)
   commands/Auto Bins.jsx              встроенная команда: раскладка по расширениям (UTF-8 с BOM)

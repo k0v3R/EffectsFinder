@@ -1,10 +1,10 @@
 /*
  * EffectsFinder — transport to Premiere for two environments:
- *  - CEP panel (dockable): plain CSInterface.evalScript;
+ *  - CEP panel (dockable): plain window.__adobe_cep__.evalScript;
  *  - native frameless window (WebView2): messages to the shell, which puts
  *    the ExtendScript into the CEP launcher file mailbox and returns the result.
  *
- * The interface is the same: EFBridge.evalScript(script, callback) — like CSInterface.
+ * The interface is the same: EFBridge.evalScript(script, callback).
  *
  * Also hosts the shared call stack both frontends use: t(), parseHostResult(),
  * hostCall(), ensureHostLoaded() — with a pluggable mock hook for demo mode.
@@ -76,13 +76,22 @@
     });
   }
 
+  /* CEP system path: URL-decode, drop "file://", fix the Windows drive letter
+     ("/C:/..." -> "C:/..."). Twin of sysPath() in launcher/index.html — keep
+     both in sync. */
+  function cepSystemPath(kind) {
+    return decodeURI(window.__adobe_cep__.getSystemPath(kind))
+      .replace(/^file:\/\//, '')
+      .replace(/^\/([A-Za-z]:)/, '$1');
+  }
+
   function ensureHostLoaded(cb) {
     if (api.mock) { cb(true); return; }
     api.evalScript('typeof $._EFF_', function (r) {
       if (String(r) === 'object') { cb(true); return; }
       if (isShell) { cb(false); return; }
       var extPath = '';
-      try { extPath = new CSInterface().getSystemPath(SystemPath.EXTENSION); } catch (e) { extPath = ''; }
+      try { extPath = cepSystemPath('extension'); } catch (e) { extPath = ''; }
       if (!extPath) { cb(false); return; }
       extPath = String(extPath).replace(/\\/g, '/');
       api.evalScript('try { $.evalFile("' + extPath + '/jsx/ppro.jsx"); } catch (eLoad) {}', function () {
@@ -127,8 +136,8 @@
       }
 
       try {
-        if (typeof CSInterface === 'function') {
-          new CSInterface().evalScript(script, cb);
+        if (window.__adobe_cep__ && typeof window.__adobe_cep__.evalScript === 'function') {
+          window.__adobe_cep__.evalScript(script, cb);
           return;
         }
       } catch (e) { /* ignore */ }

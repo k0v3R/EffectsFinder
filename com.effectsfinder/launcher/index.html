@@ -25,6 +25,7 @@
 
         var isMac = (navigator.platform || '').indexOf('Mac') === 0;
 
+        /* Twin of cepSystemPath() in js/bridge.js — keep both in sync. */
         function sysPath(kind) {
           return decodeURI(cep.getSystemPath(kind))
             .replace(/^file:\/\//, '')
