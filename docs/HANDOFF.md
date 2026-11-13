@@ -1,5 +1,26 @@
 # EffectsFinder — handoff: the plugin (current state)
 
+> **2026-11-13.** ppro.jsx apply-chain refactor (audit item 6,
+> docs/AUDIT.md): the three duplications around `apply` collapse into
+> shared helpers — `EF_resolveFx` (4-kind `getXXXByName` dispatch + the
+> empty-name Cross-Dissolve quirk, was 3 copies), `EF_fxNameOf` (safe
+> `fx.name` read, was 3 try/catch copies) and
+> `EF_applyTransitionsToCuts` (the transition loop with its
+> applied/failed/verified/durationMatched/firstReason bookkeeping, was
+> duplicated between the selection mode and `EF_applyAtEdit`), plus one
+> report builder `EF_applyReport` and one failure message
+> `EF_transitionFailMsg` shared by both modes. `apply` shrinks from 158
+> lines/~7 nesting levels to a ~60-line dispatcher; effects move to
+> `EF_applyEffectsToClips`. **One behavior fix (the audit's asymmetry):**
+> effects now verify with the same bounded polling as transitions
+> (`EF_POLL_MS`/`EF_POLL_STEPS`, ≤ ~1.2 s per apply call, not per clip) —
+> an asynchronously attaching effect is no longer falsely reported as
+> "did not apply". JSON payloads and error strings are byte-identical to
+> before (key order included), pinned by the new `tools/test-ppro-apply.js`
+> (24 checks: dispatch/quirk errors, both transition modes, delayed/never
+> attach, locked tracks, prefs duration matching);
+> `tools/test-ppro-listkind.js` still green. No version bump.
+
 > **2026-11-13.** Mode-state refactor (audit item 4, docs/AUDIT.md): the
 > window's five mutually exclusive booleans (`favMode`/`recentMode`/
 > `cmdMode`/`cmdFavMode`/`cmdRecentMode`) and the five hand-excluding
@@ -731,6 +752,8 @@ tools/test-unnest.js                  Unnest tests (mock of the live-probed diss
                                       incl. the UI-nest video-only case) — 62
 tools/test-mcp-server.js              MCP server tests (bridge client, JSON-RPC, replay, guard) — 52
 tools/test-ppro-listkind.js           host listKind cache tests (ppro.jsx in Node with stubs) — 20
+tools/test-ppro-apply.js              host apply-chain tests (fx resolution, both transition modes,
+                                      effect attach polling; ppro.jsx in Node with stubs) — 24
 tools/mcp-server.js                   zero-dependency MCP stdio server over the bridge mailbox (§2.13)
 tools/mock-host.js                    Premiere mock for UI checks without Premiere
 ```
@@ -757,6 +780,7 @@ node tools\test-remove-effects.js  # 32 tests (Remove Effects on a mock of the p
 node tools\test-unnest.js      # 62 tests (Unnest on a mock of the probed dissolve recipe)
 node tools\test-mcp-server.js  # 52 tests (MCP bridge client, JSON-RPC, replay, guard)
 node tools\test-ppro-listkind.js  # 20 tests (host listKind cache, ppro.jsx in Node with stubs)
+node tools\test-ppro-apply.js     # 24 tests (host apply chain: fx dispatch/quirk, transition modes, attach polling)
 powershell -ExecutionPolicy Bypass -File scripts\install.ps1                   # install
 powershell -ExecutionPolicy Bypass -File scripts\uninstall.ps1 [-Purge]        # remove (user location)
 powershell -ExecutionPolicy Bypass -File scripts\uninstall-complete.ps1        # remove everything incl. machine-level

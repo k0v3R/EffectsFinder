@@ -32,6 +32,15 @@
 
 var EF_TICKS_PER_SECOND = 254016000000;
 
+/*
+ * Verification polling shared by the transition and the effect
+ * verification: an immediate first check, then every EF_POLL_MS up to
+ * EF_POLL_STEPS steps (~1.2 s) — the QE DOM applies transitions and
+ * effects asynchronously.
+ */
+var EF_POLL_MS = 60;
+var EF_POLL_STEPS = 20;
+
 function EF_safeCall(fn) {
   try { return fn(); } catch (e) { return null; }
 }
@@ -585,13 +594,41 @@ function EF_cutsFromSelection(seq, targets, tol) {
 }
 
 /*
- * Transition object by kind. An unknown name returns an object without a
+ * Effect/transition object by kind ('vfx'|'afx'|'vtr'|'atr'); null for an
+ * unknown kind. For an unknown NAME Premiere returns an object without a
  * name — the caller must check it (otherwise Cross Dissolve is applied
  * silently).
  */
-function EF_transitionByName(kind, name) {
+function EF_fxByName(kind, name) {
+  if (kind === 'vfx') return EF_safeCall(function () { return qe.project.getVideoEffectByName(name); });
+  if (kind === 'afx') return EF_safeCall(function () { return qe.project.getAudioEffectByName(name); });
   if (kind === 'vtr') return EF_safeCall(function () { return qe.project.getVideoTransitionByName(name); });
-  return EF_safeCall(function () { return qe.project.getAudioTransitionByName(name); });
+  if (kind === 'atr') return EF_safeCall(function () { return qe.project.getAudioTransitionByName(name); });
+  return null;
+}
+
+/* Display name of an fx object, '' when it cannot be read. */
+function EF_fxNameOf(fx) {
+  try { return String(fx.name); } catch (eN) { return ''; }
+}
+
+/*
+ * Resolve an effect/transition by name for applying: the QE object plus its
+ * display name, with the not-found and the empty-name (silent Cross
+ * Dissolve) quirk checked once for every caller. { ok:true, fx, fxName }
+ * or { ok:false, err }.
+ */
+function EF_resolveFx(kind, name) {
+  if (kind !== 'vfx' && kind !== 'afx' && kind !== 'vtr' && kind !== 'atr') {
+    return { ok: false, err: EF_err('Unknown kind: ' + kind) };
+  }
+  var fx = EF_fxByName(kind, name);
+  if (!fx) return { ok: false, err: EF_err('"' + name + '" not found in ' + EF_kindLabel(kind) + '.') };
+  var fxName = EF_fxNameOf(fx);
+  if (fxName.length === 0) {
+    return { ok: false, err: EF_err('"' + name + '" not found in ' + EF_kindLabel(kind) + ' (the name must exactly match the Premiere list).') };
+  }
+  return { ok: true, fx: fx, fxName: fxName };
 }
 
 /*
@@ -603,8 +640,7 @@ function EF_transitionByName(kind, name) {
  * failure when Premiere silently replaced nothing.
  */
 function EF_applyTransitionAtCut(seq, qeSeq, fx, cut, tol, durationFrames, fps, qeTrackCache) {
-  var fxName = '';
-  try { fxName = String(fx.name); } catch (eN) { fxName = ''; }
+  var fxName = EF_fxNameOf(fx);
   var before = EF_trackTransitionsCount(seq, cut.trackType, cut.trackIndex);
   var coverBefore = EF_coveringTransition(seq, cut.trackType, cut.trackIndex, cut.time, tol);
 
@@ -639,13 +675,13 @@ function EF_applyTransitionAtCut(seq, qeSeq, fx, cut, tol, durationFrames, fps, 
   EF_addTransition(qeClip, fx, atStart, durationFrames);
 
   /* Transitions may appear with a delay. Poll briefly instead of a fixed
-     sleep: an immediate first check, then every ~60 ms up to ~1.2 s — the
-     success path usually finishes in one or two steps, a failure is still
-     bounded. */
+     sleep: an immediate first check, then every EF_POLL_MS up to
+     EF_POLL_STEPS steps — the success path usually finishes in one or two
+     steps, a failure is still bounded. */
   var coverAfter = EF_coveringTransition(seq, cut.trackType, cut.trackIndex, cut.time, tol);
   if (coverAfter === null || coverAfter.name !== fxName) {
-    for (var wait = 0; wait < 20; wait++) {
-      try { $.sleep(60); } catch (eSl) {}
+    for (var wait = 0; wait < EF_POLL_STEPS; wait++) {
+      try { $.sleep(EF_POLL_MS); } catch (eSl) {}
       coverAfter = EF_coveringTransition(seq, cut.trackType, cut.trackIndex, cut.time, tol);
       if (coverAfter !== null && coverAfter.name === fxName) break;
     }
@@ -672,6 +708,133 @@ function EF_applyTransitionAtCut(seq, qeSeq, fx, cut, tol, durationFrames, fps, 
 }
 
 /*
+ * Apply a transition at every edit point, skipping locked tracks, and
+ * collect the bookkeeping both transition modes report: counts, the honest
+ * verification state, duration-match aggregation and the first failure
+ * reason.
+ */
+function EF_applyTransitionsToCuts(seq, qeSeq, fx, cuts, tol, durationFrames, fps) {
+  var stats = {
+    applied: 0,
+    failed: 0,
+    skippedLocked: 0,
+    verified: true,
+    durationMatchedAny: false,
+    durationMatchedAll: true,
+    firstReason: ''
+  };
+  var qeTrackCache = {};
+  for (var i = 0; i < cuts.length; i++) {
+    var cut = cuts[i];
+    if (cut.locked) { stats.skippedLocked++; continue; }
+    var r = EF_applyTransitionAtCut(seq, qeSeq, fx, cut, tol, durationFrames, fps, qeTrackCache);
+    if (r.ok) {
+      stats.applied++;
+      if (r.unverified) stats.verified = false;
+      if (r.durationMatched === false) stats.durationMatchedAll = false;
+      if (r.durationMatched === true) stats.durationMatchedAny = true;
+    } else {
+      stats.failed++;
+      if (!stats.firstReason) stats.firstReason = r.reason;
+    }
+  }
+  return stats;
+}
+
+/*
+ * Shared success response of the apply modes (transition selection, edit
+ * point, effects). Key order matters: the panel parses this JSON and the
+ * byte-stable shape (key order included) is pinned by
+ * tools/test-ppro-apply.js.
+ */
+function EF_applyReport(stats, fxName, kind, durationFrames, mode, skippedByType) {
+  return EF_ok({
+    applied: stats.applied,
+    failed: stats.failed,
+    skippedByType: skippedByType,
+    skippedLocked: stats.skippedLocked,
+    name: fxName,
+    kind: kind,
+    verified: stats.verified,
+    durationFrames: durationFrames,
+    durationMatched: (durationFrames === null || durationFrames === undefined) ? null : (stats.durationMatchedAll ? (stats.durationMatchedAny ? true : null) : false),
+    mode: mode
+  });
+}
+
+/* Shared failure message of both transition modes. */
+function EF_transitionFailMsg(stats, fxName) {
+  var extra = stats.firstReason ? ' (' + stats.firstReason + ')' : '';
+  return 'Premiere did not apply "' + fxName + '" (' + stats.failed + ' edit point(s))' + extra +
+    '. Possible causes: no free frames (handles) for the transition, a locked track, or a QE DOM limitation.';
+}
+
+/*
+ * Apply an effect to every target clip. Like transitions, effects attach
+ * asynchronously in the QE DOM: a clip whose component count has not grown
+ * immediately after the add call is re-checked with the shared bounded
+ * polling (~1.2 s per apply call in total), so a slowly attaching effect is
+ * not reported as a failure.
+ */
+function EF_applyEffectsToClips(qeSeq, fx, targets, kind) {
+  var stats = { applied: 0, failed: 0, skippedLocked: 0, verified: true };
+  /* Clips where the add call succeeded but the effect is not visible yet:
+     { clip, before } pairs awaiting the attach. */
+  var pending = [];
+  for (var e = 0; e < targets.length; e++) {
+    var t = targets[e];
+    var before = -1;
+    try { before = t.clip.components.numItems; } catch (eB) { before = -1; }
+
+    var qeTrack = t.trackType === 'video'
+      ? qeSeq.getVideoTrackAt(t.trackIndex)
+      : qeSeq.getAudioTrackAt(t.trackIndex);
+    var qeClip = EF_qeClipAt(qeTrack, t.clip.start.seconds);
+    if (!qeClip) { stats.failed++; continue; }
+
+    var addWorked = false;
+    if (kind === 'vfx') {
+      try { qeClip.addVideoEffect(fx); addWorked = true; } catch (eV) { addWorked = false; }
+    } else {
+      try { qeClip.addAudioEffect(fx); addWorked = true; } catch (eA2) { addWorked = false; }
+    }
+    if (!addWorked) { stats.failed++; continue; }
+
+    var after = -1;
+    try { after = t.clip.components.numItems; } catch (eA3) { after = -1; }
+    if (before < 0 || after < 0) {
+      /* component count unavailable — count the attempt as successful */
+      stats.applied++;
+      stats.verified = false;
+    } else if (after > before) {
+      stats.applied++;
+    } else {
+      /* Premiere accepted the call, but the effect is not visible yet. */
+      pending.push({ clip: t.clip, before: before });
+    }
+  }
+
+  for (var wait = 0; wait < EF_POLL_STEPS && pending.length > 0; wait++) {
+    try { $.sleep(EF_POLL_MS); } catch (eSl) {}
+    for (var p = pending.length - 1; p >= 0; p--) {
+      var after2 = -1;
+      try { after2 = pending[p].clip.components.numItems; } catch (eP) { after2 = -1; }
+      if (after2 < 0) {
+        /* the counter became unreadable — count the attempt as successful */
+        stats.applied++;
+        stats.verified = false;
+        pending.splice(p, 1);
+      } else if (after2 > pending[p].before) {
+        stats.applied++;
+        pending.splice(p, 1);
+      }
+    }
+  }
+  stats.failed += pending.length;
+  return stats;
+}
+
+/*
  * Transition mode with no clips selected: apply at the edit point(s) under
  * the playhead on targeted tracks — mirrors the native Ctrl+D behavior.
  * In Trim mode the playhead always sits on the edited cut, so the trim flow
@@ -681,13 +844,8 @@ function EF_applyAtEdit(kind, name, seq) {
   var qeSeq = EF_qeSequence();
   if (!qeSeq) return EF_err('QE DOM is unavailable (qe.project.getActiveSequence).');
 
-  var fx = EF_transitionByName(kind, name);
-  if (!fx) return EF_err('"' + name + '" not found in ' + EF_kindLabel(kind) + '.');
-  var fxName = '';
-  try { fxName = String(fx.name); } catch (eN) { fxName = ''; }
-  if (fxName.length === 0) {
-    return EF_err('"' + name + '" not found in ' + EF_kindLabel(kind) + ' (the name must exactly match the Premiere list).');
-  }
+  var res = EF_resolveFx(kind, name);
+  if (!res.ok) return res.err;
 
   var tol = EF_frameSeconds(seq) / 2;
   var fps = EF_fps(seq);
@@ -697,46 +855,11 @@ function EF_applyAtEdit(kind, name, seq) {
     return EF_err('No edit point under the playhead. Place the playhead exactly on a cut between clips, or select clips first.');
   }
 
-  var applied = 0;
-  var failed = 0;
-  var skippedLocked = 0;
-  var verified = true;
-  var durationMatchedAny = false;
-  var durationMatchedAll = true;
-  var firstReason = '';
-  var qeTrackCache = {};
-  for (var i = 0; i < cuts.length; i++) {
-    var cut = cuts[i];
-    if (cut.locked) { skippedLocked++; continue; }
-    var r = EF_applyTransitionAtCut(seq, qeSeq, fx, cut, tol, durationFrames, fps, qeTrackCache);
-    if (r.ok) {
-      applied++;
-      if (r.unverified) verified = false;
-      if (r.durationMatched === false) durationMatchedAll = false;
-      if (r.durationMatched === true) durationMatchedAny = true;
-    } else {
-      failed++;
-      if (!firstReason) firstReason = r.reason;
-    }
+  var stats = EF_applyTransitionsToCuts(seq, qeSeq, res.fx, cuts, tol, durationFrames, fps);
+  if (stats.applied > 0) {
+    return EF_applyReport(stats, res.fxName, kind, durationFrames, 'edit', 0);
   }
-
-  if (applied > 0) {
-    return EF_ok({
-      applied: applied,
-      failed: failed,
-      skippedByType: 0,
-      skippedLocked: skippedLocked,
-      name: fxName,
-      kind: kind,
-      verified: verified,
-      durationFrames: durationFrames,
-      durationMatched: (durationFrames === null || durationFrames === undefined) ? null : (durationMatchedAll ? (durationMatchedAny ? true : null) : false),
-      mode: 'edit'
-    });
-  }
-  var extra = firstReason ? ' (' + firstReason + ')' : '';
-  return EF_err('Premiere did not apply "' + fxName + '" (' + failed + ' edit point(s))' + extra +
-    '. Possible causes: no free frames (handles) for the transition, a locked track, or a QE DOM limitation.');
+  return EF_err(EF_transitionFailMsg(stats, res.fxName));
 }
 
 $._EFF_ = {
@@ -1044,12 +1167,6 @@ $._EFF_ = {
         return EF_applyAtEdit(kind, name, seq);
       }
 
-      var fps = EF_fps(seq);
-      var durationFrames = null;
-      if (isTransition) {
-        durationFrames = EF_prefsTransitionFrames(kind === 'atr', fps);
-      }
-
       var wantAudio = (kind === 'afx' || kind === 'atr');
       var targets = [];
       var skippedByType = 0;
@@ -1069,30 +1186,8 @@ $._EFF_ = {
       var qeSeq = EF_qeSequence();
       if (!qeSeq) return EF_err('QE DOM is unavailable (qe.project.getActiveSequence).');
 
-      var fx = null;
-      if (kind === 'vfx') fx = EF_safeCall(function () { return qe.project.getVideoEffectByName(name); });
-      else if (kind === 'afx') fx = EF_safeCall(function () { return qe.project.getAudioEffectByName(name); });
-      else if (kind === 'vtr') fx = EF_safeCall(function () { return qe.project.getVideoTransitionByName(name); });
-      else if (kind === 'atr') fx = EF_safeCall(function () { return qe.project.getAudioTransitionByName(name); });
-      else return EF_err('Unknown kind: ' + kind);
-
-      if (!fx) return EF_err('"' + name + '" not found in ' + EF_kindLabel(kind) + '.');
-
-      /* Important QE quirk: for an unknown name an object without a name is
-         returned, and applying it silently yields Cross Dissolve. Check it. */
-      var fxName = '';
-      try { fxName = String(fx.name); } catch (eN) { fxName = ''; }
-      if (fxName.length === 0) {
-        return EF_err('"' + name + '" not found in ' + EF_kindLabel(kind) + ' (the name must exactly match the Premiere list).');
-      }
-
-      var applied = 0;
-      var failed = 0;
-      var verified = true;
-      var skippedLocked = 0;
-      var durationMatchedAny = false;
-      var durationMatchedAll = true;
-      var firstReason = '';
+      var res = EF_resolveFx(kind, name);
+      if (!res.ok) return res.err;
 
       if (isTransition) {
         /* Selection mode: the transition goes to every edit point the
@@ -1106,78 +1201,20 @@ $._EFF_ = {
         if (cuts.length === 0) {
           return EF_err('Could not read the boundaries of the selected clips.');
         }
-        var qeTrackCache = {};
-        for (var m = 0; m < cuts.length; m++) {
-          var cut = cuts[m];
-          if (cut.locked) { skippedLocked++; continue; }
-          var r = EF_applyTransitionAtCut(seq, qeSeq, fx, cut, tol, durationFrames, fps, qeTrackCache);
-          if (r.ok) {
-            applied++;
-            if (r.unverified) verified = false;
-            if (r.durationMatched === false) durationMatchedAll = false;
-            if (r.durationMatched === true) durationMatchedAny = true;
-          } else {
-            failed++;
-            if (!firstReason) firstReason = r.reason;
-          }
+        var fps = EF_fps(seq);
+        var durationFrames = EF_prefsTransitionFrames(kind === 'atr', fps);
+        var stats = EF_applyTransitionsToCuts(seq, qeSeq, res.fx, cuts, tol, durationFrames, fps);
+        if (stats.applied > 0) {
+          return EF_applyReport(stats, res.fxName, kind, durationFrames, 'selection', skippedByType);
         }
-      } else {
-        for (var e = 0; e < targets.length; e++) {
-          var t2 = targets[e];
-          var before2 = -1;
-          try { before2 = t2.clip.components.numItems; } catch (eB) { before2 = -1; }
-
-          var qeTrack2 = t2.trackType === 'video'
-            ? qeSeq.getVideoTrackAt(t2.trackIndex)
-            : qeSeq.getAudioTrackAt(t2.trackIndex);
-          var qeClip2 = EF_qeClipAt(qeTrack2, t2.clip.start.seconds);
-          if (!qeClip2) { failed++; continue; }
-
-          var addWorked = false;
-          if (kind === 'vfx') {
-            try { qeClip2.addVideoEffect(fx); addWorked = true; } catch (eV) { addWorked = false; }
-          } else {
-            try { qeClip2.addAudioEffect(fx); addWorked = true; } catch (eA2) { addWorked = false; }
-          }
-          if (!addWorked) { failed++; continue; }
-
-          var after2 = -1;
-          try { after2 = t2.clip.components.numItems; } catch (eA3) { after2 = -1; }
-          if (before2 < 0 || after2 < 0) {
-            applied++; /* component count unavailable — count the attempt as successful */
-            verified = false;
-          } else if (after2 > before2) {
-            applied++;
-          } else {
-            /* Premiere accepted the call, but the effect did not attach. */
-            failed++;
-          }
-        }
+        return EF_err(EF_transitionFailMsg(stats, res.fxName));
       }
 
-      if (applied > 0) {
-        return EF_ok({
-          applied: applied,
-          failed: failed,
-          skippedByType: skippedByType,
-          skippedLocked: skippedLocked,
-          name: fxName,
-          kind: kind,
-          verified: verified,
-          durationFrames: durationFrames,
-          durationMatched: (isTransition && durationFrames !== null && durationFrames !== undefined)
-            ? (durationMatchedAll ? (durationMatchedAny ? true : null) : false)
-            : null,
-          mode: isTransition ? 'selection' : 'clips'
-        });
+      var stats2 = EF_applyEffectsToClips(qeSeq, res.fx, targets, kind);
+      if (stats2.applied > 0) {
+        return EF_applyReport(stats2, res.fxName, kind, null, 'clips', skippedByType);
       }
-
-      if (isTransition) {
-        var extra = firstReason ? ' (' + firstReason + ')' : '';
-        return EF_err('Premiere did not apply "' + fxName + '" (' + failed + ' edit point(s))' + extra +
-          '. Possible causes: no free frames (handles) for the transition, a locked track, or a QE DOM limitation.');
-      }
-      return EF_err('Premiere did not apply "' + fxName + '" (' + failed + ' clip(s)). ' +
+      return EF_err('Premiere did not apply "' + res.fxName + '" (' + stats2.failed + ' clip(s)). ' +
         'Possible causes: a locked track, or a QE DOM limitation.');
     } catch (e) {
       return EF_err('ExtendScript error: ' + e.toString());
