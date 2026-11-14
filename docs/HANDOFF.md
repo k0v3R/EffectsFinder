@@ -1,5 +1,46 @@
 # EffectsFinder — handoff: the plugin (current state)
 
+> **2026-11-14.** Transport and prefs fixes (docs/AUDIT.md §2.2 — all five
+> items). **(1) bridge.js safety timeout:** the shell-eval safety net fired
+> at 25 s — shorter than a cold QE enumeration (~60 s) and the shell's own
+> 180 s mailbox ceiling (§2.13) — so the late real result was dropped
+> (`delete pending[id]`) and the caller got a synthetic
+> "EvalScript error."; the first database load (4 sequential `listKind`)
+> lost kinds 3–4 on a cold cache, and no `clearTimeout` left a dead 25 s
+> timer per call. Now `SHELL_EVAL_TIMEOUT_MS = 200000` (ceiling + slack),
+> stored per pending entry and cleared on delivery — the reply wins, the
+> timeout never double-calls, and a lost eval still resolves
+> (`test-bridge.js` pins all four facts). **(2) prefs merge moved
+> host-side:** `$._EFF_.patchPrefs(patchJson)` in ppro.jsx does
+> read→merge→write inside one evalScript — the panel (`savePrefsPatch`)
+> and the window (`persistPrefs`) now send only their own keys, so the
+> client-side load→merge→save race between the two transports is gone
+> (the §2.7 "own keys only" fix narrowed what each side writes but could
+> not close the lost-update window). The old `savePrefsPatch` merged into
+> `{}` when `loadPrefs` failed and saved the patch over
+> favs/recents/cmdFavs/cmdRecents — one transient host hiccup during a
+> settings change wiped the favorites; now a failed/corrupt prefs.json is
+> refused, never overwritten. The merged file is published via
+> `prefs.json.tmp` + `File.rename` (the shell's native prefs read on show
+> never sees a torn file), direct write stays as the rename-failure
+> fallback; ES3 parsing uses the json2-guarded `EF_jsonParse` (ExtendScript
+> predates JSON). `loadPrefs`/`savePrefs` remain for readers and probes
+> (`test-ppro-prefs.js`, 23 checks). **(3) mailbox writes are atomic
+> everywhere:** tools/mcp-server.js wrote `req-<id>.json` with a bare
+> `writeFileSync` — the launcher's 50 ms pump could catch a half-flushed
+> file, fail to parse and delete the request (silent loss presented as a
+> 30–180 s timeout); it now writes `req-*.json.tmp` + `renameSync` and
+> re-polls a torn res instead of failing at first sight. launcher.js
+> `writeResult` used a bare `cep.fs.writeFile` — the shell's
+> Exists→ReadAllText→Delete could read a torn res as null, delete it and
+> hand the page an empty result; it now publishes `res-*.json.tmp` +
+> rename (direct write as fallback), and a broken req JSON is logged
+> before the drop (`test-launcher.js` and `test-mcp-server.js` extended
+> with atomic-publish and torn-response checks). 16/17 suites green —
+> `test-plugin-installer.js` fails only because
+> dist\EffectsFinder-Plugin.exe is not built locally (rebuild the exe only
+> on an explicit request). No version bump.
+
 > **2026-11-14.** Both remaining §2.1 P0 bugs (docs/AUDIT.md, audit §6
 > item 2; the command copies — docs/AUDIT-COMMANDS.md §2.2 — fixed in the
 > same commit). **(1) Cache stamp → per-kind:** the shared `db-app.txt`

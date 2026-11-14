@@ -43,12 +43,26 @@ function makeMockFs(opts) {
     },
     writeFileSync: function (p, data) {
       files[p] = String(data);
-      /* Simulate the launcher: a request gets its response after a
+    },
+    renameSync: function (a, b) {
+      if (!(a in files)) throw new Error('missing');
+      files[b] = files[a];
+      delete files[a];
+      /* Simulate the launcher: a published request gets its response after a
          configurable delay (default 20 ms). */
-      if (!opts.silentLauncher && p.indexOf('/req-') !== -1) {
-        var id = p.substring(p.indexOf('/req-') + 5, p.length - '.json'.length);
+      var pub = norm(b);
+      if (!opts.silentLauncher && pub.indexOf('/req-') !== -1 && pub.slice(-5) === '.json') {
+        var id = pub.substring(pub.indexOf('/req-') + 5, pub.length - '.json'.length);
         var resPath = BRIDGE + '/res-' + id + '.json';
         setTimeout(function () {
+          if (opts.malformedFirst) {
+            /* A torn write first: the client must re-poll, not give up. */
+            files[resPath] = '{ partial';
+            setTimeout(function () {
+              files[resPath] = JSON.stringify({ id: id, result: 'ok', ok: true });
+            }, 15);
+            return;
+          }
           files[resPath] = opts.launcherReply
             ? opts.launcherReply(id)
             : JSON.stringify({ id: id, result: 'ok', ok: true });
@@ -75,6 +89,7 @@ function makeBridge(opts) {
     timeoutMs: opts && opts.timeoutMs ? opts.timeoutMs : 300
   });
   client.files = mockFs.files;
+  client.mockFs = mockFs;
   return client;
 }
 
@@ -125,6 +140,25 @@ var clientTests = (async function () {
   ok(r.ok === false && r.error === 'EvalScript error.', 'ok:false envelope → error surfaced', JSON.stringify(r));
   r = await makeBridge({ launcherReply: function (id) { return '{ broken'; } }).sendCommand('1+1');
   ok(r.ok === false && r.error.indexOf('malformed') !== -1, 'malformed response JSON → structured error', r.error);
+
+  console.log('atomic request publish:');
+  var b6 = makeBridge();
+  var directReqWrites = [];
+  var origSync = b6.mockFs.writeFileSync;
+  b6.mockFs.writeFileSync = function (p, d) {
+    if (/\/req-[^/]+\.json$/.test(String(p).replace(/\\/g, '/'))) directReqWrites.push(p);
+    return origSync(p, d);
+  };
+  r = await b6.sendCommand('typeof $._EFF_');
+  ok(r.ok === true && r.result === 'ok', 'a published request is still answered', JSON.stringify(r));
+  ok(directReqWrites.length === 0, 'the request is never written directly under its final name', directReqWrites.join(','));
+  ok(Object.keys(b6.files).every(function (p) { return p.slice(-4) !== '.tmp'; }),
+    'no tmp files survive the round trip', Object.keys(b6.files).join(','));
+
+  console.log('torn response retry:');
+  var b7 = makeBridge({ malformedFirst: true });
+  r = await b7.sendCommand('1+1');
+  ok(r.ok === true && r.result === 'ok', 'a torn response is re-polled until the full one lands', JSON.stringify(r));
 
   console.log('timeout:');
   var b5 = makeBridge({ silentLauncher: true, timeoutMs: 60 });

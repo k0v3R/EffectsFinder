@@ -88,13 +88,27 @@
     /* Reply envelope: {id, result, ok} (+ error when ok=false). The shell reads
        "result" only — ok/error are additive for programmatic mailbox clients
        (tools/mcp-server.js, probes). "EvalScript error." is what CEP returns for
-       a thrown/failed script (and what the shell's 180 s timeout writes back). */
+       a thrown/failed script (and what the shell's 180 s timeout writes back).
+
+       Published atomically: write to res-<id>.json.tmp — a name none of the
+       res-*.json readers scan (the shell's PumpResponses does
+       Exists→ReadAllText→Delete, so a torn file used to come back null, get
+       deleted and destroy the result) — then rename. */
     function writeResult(id, result) {
       var text = result === undefined || result === null ? '' : String(result);
       var bad = text.lastIndexOf('EvalScript error', 0) === 0;
       var msg = { id: id, result: text, ok: !bad };
       if (bad) msg.error = text;
-      writeFile(bridgeDir + '/res-' + id + '.json', JSON.stringify(msg));
+      var out = JSON.stringify(msg);
+      var resPath = bridgeDir + '/res-' + id + '.json';
+      try {
+        var tmpPath = resPath + '.tmp';
+        fs.writeFile(tmpPath, out);
+        var moved = fs.rename ? fs.rename(tmpPath, resPath) : null;
+        if (!ok(moved)) writeFile(resPath, out); /* old-style fallback */
+      } catch (e) {
+        writeFile(resPath, out);
+      }
     }
 
     /* Stale mailbox files: requests nobody will execute again (a leftover req
@@ -137,7 +151,11 @@
       if (!ok(r) || !r.data) return;
 
       var msg = null;
-      try { msg = JSON.parse(r.data); } catch (e) { return; }
+      try { msg = JSON.parse(r.data); } catch (e) {
+        /* With atomic req writes this means real corruption, not a torn read. */
+        log('bad request JSON, dropped: ' + name);
+        return;
+      }
       if (!msg) return;
 
       var id = msg.id ? String(msg.id) : '';

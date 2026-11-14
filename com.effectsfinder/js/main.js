@@ -248,10 +248,10 @@
   }
 
   /* The window owns only favorites and recents in prefs.json: scale, position
-     and the search mode belong to the panel, and a full-state write would
-     silently revert the panel's changes made since this window's last refresh
-     (the "settings don't stick" report). Merge into the current file instead
-     of replacing it. */
+     and the search mode belong to the panel. The merge itself runs host-side
+     ($._EFF_.patchPrefs) — the panel writes its own keys in parallel over a
+     different transport, and a client-side load→merge→save loses one side's
+     update between the round trips. */
   function persistPrefs() {
     lsSet(LS_KEYS.favs, state.favs);
     lsSet(LS_KEYS.recents, state.recents);
@@ -262,17 +262,12 @@
     lsSet(LS_KEYS.strict, state.searchStrict);
     lsSet(LS_KEYS.position, state.position);
     if (state.mock) return;
-    hostCall('loadPrefs', [], function (res) {
-      var prefs = { v: 2 };
-      if (res && res.ok && res.data && typeof res.data.json === 'string' && res.data.json) {
-        try { prefs = JSON.parse(res.data.json) || { v: 2 }; } catch (e) { prefs = { v: 2 }; }
-      }
-      prefs.favs = state.favs;
-      prefs.recents = state.recents;
-      prefs.cmdFavs = state.cmdFavs;
-      prefs.cmdRecents = state.cmdRecents;
-      hostCall('savePrefs', [JSON.stringify(prefs)], function () {});
-    });
+    hostCall('patchPrefs', [JSON.stringify({
+      favs: state.favs,
+      recents: state.recents,
+      cmdFavs: state.cmdFavs,
+      cmdRecents: state.cmdRecents
+    })], function () {});
   }
 
   /* Settings live in the dockable panel: they are re-read on every window

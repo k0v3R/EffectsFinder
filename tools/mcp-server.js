@@ -108,13 +108,24 @@ function makeBridgeClient(opts) {
       var reqName = 'req-' + id + '.json';
       var resName = 'res-' + id + '.json';
 
+      /* Publish atomically, the same way the shell writes req (temp + move):
+         the launcher's 50 ms pump could otherwise catch a just-created,
+         half-flushed file, fail to parse it and DELETE the request. The
+         .tmp name matches neither the req-*.json pump glob nor the res
+         scans. */
+      var reqPath = paths.bridgeDir + '/' + reqName;
+      var reqTmp = reqPath + '.tmp';
       try {
-        f.writeFileSync(paths.bridgeDir + '/' + reqName, JSON.stringify({ id: id, script: script }));
+        f.writeFileSync(reqTmp, JSON.stringify({ id: id, script: script }));
+        try { f.unlinkSync(reqPath); } catch (eDel) { /* not there */ }
+        f.renameSync(reqTmp, reqPath);
       } catch (e) {
+        try { f.unlinkSync(reqTmp); } catch (e2) { /* nothing to clean */ }
         return resolve({ ok: false, result: '', error: 'cannot write the request file: ' + e.message });
       }
 
       var deadline = Date.now() + effTimeout;
+      var lastParseError = '';
       function poll() {
         var text = null;
         try { text = f.readFileSync(paths.bridgeDir + '/' + resName, 'utf8'); } catch (e) { text = null; }
@@ -125,12 +136,20 @@ function makeBridgeClient(opts) {
           }
           return setTimeout(poll, pollMs);
         }
-        cleanup(reqName);
-        cleanup(resName);
         var msg = null;
         try { msg = JSON.parse(stripBom(text)); } catch (e) {
-          return resolve({ ok: false, result: '', error: 'malformed response JSON: ' + e.message });
+          /* A torn response file: not fatal — the next tick re-reads it.
+             Only give up at the deadline. */
+          lastParseError = e.message;
+          if (Date.now() >= deadline) {
+            cleanup(reqName);
+            cleanup(resName);
+            return resolve({ ok: false, result: '', error: 'malformed response JSON: ' + lastParseError });
+          }
+          return setTimeout(poll, pollMs);
         }
+        cleanup(reqName);
+        cleanup(resName);
         var result = msg && msg.result !== undefined && msg.result !== null ? String(msg.result) : '';
         var okFlag = msg && msg.ok !== undefined ? !!msg.ok : result.lastIndexOf('EvalScript error', 0) !== 0;
         resolve({ ok: okFlag, result: result, error: okFlag ? '' : (msg && msg.error ? String(msg.error) : result || 'unknown error') });

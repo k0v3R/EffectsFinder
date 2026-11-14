@@ -25,6 +25,12 @@
   var extraHandler = null;
   var api;
 
+  /* Safety-net timeout for shell evals. Must stay ABOVE the shell's own 180 s
+     mailbox ceiling (EffectsFinderShell.cs — HANDOFF §2.13): a cold QE
+     enumeration runs ~60 s, and a shorter net delivers a synthetic
+     "EvalScript error." while the real result is still on its way. */
+  var SHELL_EVAL_TIMEOUT_MS = 200000;
+
   function post(message) {
     try { window.chrome.webview.postMessage(message); } catch (e) { /* ignore */ }
   }
@@ -34,10 +40,11 @@
       window.chrome.webview.addEventListener('message', function (event) {
         var msg = event.data || {};
         if (msg.type === 'evalResult') {
-          var cb = pending[msg.id];
-          if (!cb) return;
+          var entry = pending[msg.id];
+          if (!entry) return;
           delete pending[msg.id];
-          cb(msg.result === undefined || msg.result === null ? '' : String(msg.result));
+          window.clearTimeout(entry.timer);
+          entry.cb(msg.result === undefined || msg.result === null ? '' : String(msg.result));
           return;
         }
         if (typeof extraHandler === 'function') {
@@ -103,6 +110,9 @@
   root.EFBridge = api = {
     isShell: isShell,
 
+    /* The shell-eval safety net (see the constant above); testable. */
+    SHELL_EVAL_TIMEOUT_MS: SHELL_EVAL_TIMEOUT_MS,
+
     /* Demo mode: the frontend sets .mock = true and registers .mockCall
        (the window and the panel mock different host methods). */
     mock: false,
@@ -123,15 +133,14 @@
 
       if (isShell) {
         var id = 'j' + (++seq) + '-' + (new Date()).getTime();
-        pending[id] = cb;
+        var timer = window.setTimeout(function () {
+          var late = pending[id];
+          if (!late) return;
+          delete pending[id];
+          late.cb('EvalScript error.');
+        }, SHELL_EVAL_TIMEOUT_MS);
+        pending[id] = { cb: cb, timer: timer };
         post({ type: 'eval', id: id, script: String(script) });
-        /* Safety net in case the shell/launcher never replied. */
-        window.setTimeout(function () {
-          if (pending[id]) {
-            delete pending[id];
-            cb('EvalScript error.');
-          }
-        }, 25000);
         return;
       }
 

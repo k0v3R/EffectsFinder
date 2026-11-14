@@ -85,6 +85,24 @@ function EF_json(value) {
   return '{' + fields.join(',') + '}';
 }
 
+/*
+ * ES3 JSON parse for documents this plugin wrote itself (prefs.json, pref
+ * patches). ExtendScript predates the JSON object, so: the json2.js
+ * structural guard, then eval. Never feed it foreign documents.
+ */
+function EF_jsonParse(text) {
+  var s = String(text === undefined || text === null ? '' : text);
+  try {
+    if (/^[\],:{}\s]*$/.test(
+        s.replace(/\\(?:["\\\/bfnrt]|u[0-9a-fA-F]{4})/g, '@')
+         .replace(/"[^"\\\n\r]*"|true|false|null|-?\d+(?:\.\d*)?(?:[eE][+\-]?\d+)?/g, ']')
+         .replace(/(?:^|:|,)(?:\s*\[)+/g, ''))) {
+      return eval('(' + s + ')');
+    }
+  } catch (e) { /* not JSON */ }
+  return undefined;
+}
+
 function EF_ok(data) { return '{"ok":true,"data":' + EF_json(data || {}) + '}'; }
 function EF_err(message) { return '{"ok":false,"error":"' + EF_escapeJson(String(message)) + '"}'; }
 
@@ -1063,6 +1081,64 @@ $._EFF_ = {
       return EF_ok({ saved: true });
     } catch (e) {
       return EF_err('prefs: ' + e.toString());
+    }
+  },
+
+  /*
+   * Host-side prefs merge. Both frontends land here — the panel via
+   * evalScript, the native window via the shell/launcher mailbox — and
+   * ExtendScript runs evalScript calls one at a time, so two concurrent
+   * writers can no longer lose each other's keys between load and save.
+   * The merged file is published through prefs.json.tmp + rename, so a
+   * reader (the other frontend, the shell's native prefs read on show)
+   * never sees a half-written file. A corrupt or unreadable current file
+   * is never overwritten: a transient failure must not wipe the user's
+   * favorites.
+   */
+  patchPrefs: function (patchJson) {
+    try {
+      var patch = EF_jsonParse(patchJson);
+      if (!patch || typeof patch !== 'object' || patch instanceof Array) {
+        return EF_err('patchPrefs: patch is not a JSON object');
+      }
+      var folder = EF_dataFolder().fsName;
+      var prefsFile = new File(folder + "/prefs.json");
+      var base = { v: 2 };
+      if (prefsFile.exists) {
+        var txt = EF_readTextFile(prefsFile.fsName);
+        if (txt === null) return EF_err('patchPrefs: failed to read prefs.json');
+        base = EF_jsonParse(txt);
+        if (!base || typeof base !== 'object' || base instanceof Array) {
+          return EF_err('patchPrefs: prefs.json is corrupt, not overwriting');
+        }
+      }
+      for (var key in patch) {
+        if (EF_hasOwn(patch, key)) base[key] = patch[key];
+      }
+      var json = EF_json(base);
+      var tmp = new File(folder + "/prefs.json.tmp");
+      tmp.encoding = "UTF-8";
+      if (!tmp.open("w")) return EF_err('patchPrefs: failed to write prefs.json.tmp');
+      tmp.write(json);
+      tmp.close();
+      var moved = false;
+      try {
+        if (prefsFile.exists) prefsFile.remove();
+        moved = tmp.rename(prefsFile.fsName);
+      } catch (eRename) {
+        moved = false;
+      }
+      if (!moved) {
+        /* Fallback: the old direct write, same merged content. */
+        prefsFile.encoding = "UTF-8";
+        if (!prefsFile.open("w")) return EF_err('patchPrefs: failed to write prefs.json');
+        prefsFile.write(json);
+        prefsFile.close();
+        try { tmp.remove(); } catch (eTmp) {}
+      }
+      return EF_ok({ saved: true });
+    } catch (e) {
+      return EF_err('patchPrefs: ' + e.toString());
     }
   },
 

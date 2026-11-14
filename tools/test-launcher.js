@@ -144,6 +144,7 @@ env3.app.pumpOnce();
 ok(env3.fs.files['/userdata/EffectsFinder/bridge/req-3003.json'] === undefined, 'broken request deleted');
 ok(env3.fs.files['/userdata/EffectsFinder/bridge/note.txt'] !== undefined, 'foreign files untouched');
 ok(env3.evals.length === 0, 'broken JSON is not executed');
+ok(env3.logs.join('|').indexOf('bad request JSON') !== -1, 'a broken request JSON is logged before it is dropped', env3.logs.join('|'));
 
 var env4 = makeEnv();
 env4.fs.files['/userdata/EffectsFinder/bridge/req-4004.json'] = JSON.stringify({ id: '4004' });
@@ -208,6 +209,27 @@ envG.fs.files['/userdata/EffectsFinder/bridge/req-8003.json'] = JSON.stringify({
 envG.app.pumpOnce();
 var envRes3 = JSON.parse(envG.fs.files['/userdata/EffectsFinder/bridge/res-8003.json']);
 ok(envRes3.ok === false && typeof envRes3.error === 'string', 'an "EvalScript error" result string is flagged ok:false too', envG.fs.files['/userdata/EffectsFinder/bridge/res-8003.json']);
+
+console.log('atomic res publish:');
+var envA = makeEnv();
+var directResWrites = [];
+var renames = [];
+var origWrite = envA.fs.writeFile;
+var origRename = envA.fs.rename;
+envA.fs.writeFile = function (p, d) {
+  if (/\/res-[0-9A-Za-z-]+\.json$/.test(p)) directResWrites.push(p);
+  return origWrite(p, d);
+};
+envA.fs.rename = function (a, b) { renames.push([a, b]); return origRename(a, b); };
+envA.fs.files['/userdata/EffectsFinder/bridge/req-6001.json'] =
+  JSON.stringify({ id: '6001', script: '1+1' });
+envA.app.pumpOnce();
+var resAPath = '/userdata/EffectsFinder/bridge/res-6001.json';
+ok(directResWrites.length === 0, 'the reply is never written directly under its final name', directResWrites.join(','));
+ok(renames.length === 1 && renames[0][0] === resAPath + '.tmp' && renames[0][1] === resAPath,
+  'the reply is published by renaming res-<id>.json.tmp onto the final name', JSON.stringify(renames));
+ok(!!envA.fs.files[resAPath] && envA.fs.files[resAPath + '.tmp'] === undefined,
+  'the final reply exists and no tmp file is left behind');
 
 console.log('');
 if (failed) {

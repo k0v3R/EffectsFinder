@@ -182,16 +182,12 @@
 
   /* ---------- prefs (merge: the window writes favorites in parallel) ---------- */
 
+  /* The merge runs host-side in $._EFF_.patchPrefs (ppro.jsx): one evalScript
+     call does read→merge→write, so this patch can neither wipe the file after
+     a failed load nor lose the race with the window's parallel write. */
   function savePrefsPatch(patch) {
     if (state.mock) return;
-    hostCall('loadPrefs', [], function (res) {
-      var prefs = {};
-      if (res && res.ok && res.data && typeof res.data.json === 'string' && res.data.json) {
-        try { prefs = JSON.parse(res.data.json) || {}; } catch (e) { prefs = {}; }
-      }
-      for (var key in patch) prefs[key] = patch[key];
-      hostCall('savePrefs', [JSON.stringify(prefs)], function () {});
-    });
+    hostCall('patchPrefs', [JSON.stringify(patch)], function () {});
   }
 
   /* ---------- markup ---------- */
