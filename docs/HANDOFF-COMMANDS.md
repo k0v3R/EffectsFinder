@@ -1,5 +1,10 @@
 # EffectsFinder — handoff: the command scripts (current state)
 
+> **Version 0.8.7 (2026-11-15).** No command-script changes; version bump
+> only after the settings-panel restyle (see docs/HANDOFF.md, the
+> 2026-11-15 entry). The commands-pack installer payload still embeds
+> 0.8.6 until the next `build-commands-installer.ps1` run.
+
 > **2026-11-14.** Both clip-matcher copies fixed (AUDIT-COMMANDS.md §2.2,
 > together with the primary source — docs/HANDOFF.md, the 2026-11-14
 > entry). `Remove Effects.jsx`: `RE_TICKS_EPS = 5080320` was commented as

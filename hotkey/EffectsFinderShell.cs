@@ -35,7 +35,7 @@ namespace EffectsFinder
         /* The command hotkey: opens the window directly in command mode. */
         /* 2026-11-13: was 3,32,Ctrl+Alt+Space. */
         internal const string DefaultHotkey2Text = "1,32,Alt+Space";
-        internal const string AppVersion = "0.8.6";
+        internal const string AppVersion = "0.8.7";
 
         /* Form reference: Application.Run without a MainForm will not hold one. */
         internal static ShellForm Current;

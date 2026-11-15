@@ -4,11 +4,14 @@
 <meta charset="utf-8">
 <title>Effects Finder</title>
 <style>
-  /* Settings panel: settings only, no search (it lives in a separate window). */
+  /* Settings panel: settings only, no search (it lives in a separate window).
+     Premiere panel look: rows with the label left and the control right. */
   :root {
+    color-scheme: dark; /* dark native select popup */
     --bg: #1d1d1d;
     --bg2: #191919; /* darker than the background: inputs/buttons do not blend with the window */
     --border: #3a3a3e;
+    --border-light: #4b4b4b; /* hover border, per user spec */
     --text: #b4b4b4;
     --dim: #8a8a8a;
     --faint: #6a6a6a;
@@ -21,110 +24,195 @@
     background: var(--bg);
     color: var(--text);
     font: 12px/1.4 "Segoe UI", -apple-system, "Helvetica Neue", Arial, sans-serif;
-    padding: 2px 12px 12px;
+    padding: 8px 10px 10px;
+    display: flex; /* column: the version line sticks to the panel bottom */
+    flex-direction: column;
+    min-height: 100vh;
     user-select: none;
     -webkit-user-select: none;
   }
-  .set-block { padding: 8px 0 2px; }
-  .set-label { color: #85858d; font-size: 11px; margin-bottom: 5px; }
-  .set-input {
-    width: auto;
-    min-width: 150px;
+  .set-group {
+    border: 1px solid #0e0e0e; /* dark subtle outline, like the mockup */
+    border-radius: 3px;
+    padding: 6px 12px 10px;
+    margin-bottom: 12px;
+    flex: 1; /* fill the panel height: empty space inside below the buttons */
+    display: flex; /* column: actions can stick to the bottom-right corner */
+    flex-direction: column;
+  }
+  .set-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 30px; /* uniform rows: equal spacing between settings */
+  }
+  .set-label { color: #c9c9c9; font-size: 11.5px; }
+  /* Shared control column: uniform width and height (24px), right edge. */
+  .set-input, .set-select, .set-btn {
+    width: 120px;
+    height: 24px;
+    flex: none;
     background: var(--bg2);
-    border: 1px solid var(--border);
+    border: 1px solid #303030; /* idle border, per user spec */
     border-radius: 3px;
     color: #e6e6e6;
-    padding: 3px 7px;
     font: inherit;
     font-size: 11px;
     outline: none;
     cursor: pointer;
   }
-  .set-input:focus, .set-input.capturing { border-color: var(--accent); }
+  .set-input:hover, .set-select:hover, .set-btn:hover { border-color: var(--border-light); }
+  .set-input { padding: 0 6px; text-align: center; }
+  /* Pressed flashes only while actually held (dropdown buttons included);
+     after release the border returns to hover/idle — the popup itself
+     shows that the list is open. */
+  .set-input:focus, .set-input.capturing, .set-btn:active,
+  .set-select:active { border-color: #6a6a6e; }
   .set-input.error { border-color: var(--err); }
-  .set-note { color: var(--faint); font-size: 10.5px; padding-top: 4px; }
-  .set-note:empty { display: none; }
-  .set-note.err { color: var(--err); }
-  .set-note.ok { color: var(--ok); }
-  .seg { display: flex; flex-wrap: wrap; }
-  .seg button {
-    background: var(--bg2);
+  .set-select {
+    display: block;
+    text-align: left;
+    line-height: 22px;
+    appearance: none;
+    -webkit-appearance: none;
+    padding: 0 20px 0 8px;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='5'%3E%3Cpath d='M1 1l3 3 3-3' stroke='%239a9a9a' stroke-width='1.2' fill='none'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 7px center;
+  }
+  .set-btn { padding: 0 8px; line-height: 22px; color: #d6d6d6; }
+  .set-btn:hover { color: #ffffff; }
+  /* Toggle switch (Quick Search): accent blue when on, like Premiere switches. */
+  .switch { position: relative; display: inline-block; width: 24px; height: 13px; flex: none; } /* 10% smaller than 27x14 */
+  .switch input {
+    appearance: none;
+    -webkit-appearance: none;
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    background: var(--border);
+    border: 1px solid var(--border-light);
+    border-radius: 6px;
+    outline: none;
+    cursor: pointer;
+  }
+  .switch input:checked { background: var(--accent); border-color: var(--accent); }
+  .switch .knob {
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #b4b4b4;
+    pointer-events: none;
+    transition: left 0.12s ease;
+  }
+  .switch input:checked ~ .knob { left: 14px; background: #ffffff; }
+  .set-actions {
+    display: flex; /* one row: Refresh and Clear side by side */
+    justify-content: flex-end;
+    gap: 6px;
+    margin-top: auto; /* bottom-right corner of the panel */
+  }
+  /* Custom dropdown: opens like Premiere's — dark popup, check on the
+     selected item, gray row highlight (never blue). */
+  .dd { position: relative; }
+  .dd-list {
+    display: none;
+    position: absolute;
+    top: calc(100% + 2px);
+    left: 0;
+    right: 0;
+    background: #191919;
     border: 1px solid var(--border);
-    color: #9a9aa2;
-    font: inherit;
-    font-size: 11px;
-    padding: 3px 7px;
-    margin: 0 3px 3px 0;
-    border-radius: 3px;
-    cursor: pointer;
-  }
-  .seg button:hover { color: #ffffff; border-color: #4a4a4e; }
-  .seg button.active { color: #ffffff; background: rgba(0, 92, 200, 0.30); border-color: var(--accent); }
-  .set-actions { display: flex; flex-wrap: wrap; padding-top: 4px; }
-  .linkbtn {
-    background: none;
-    border: none;
-    color: #8a8a8a; /* neutral gray: links are not accent-colored */
-    font: inherit;
-    font-size: 10.5px;
+    border-radius: 4px;
     padding: 3px 0;
-    margin-right: 12px;
-    cursor: pointer;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+    z-index: 20;
   }
-  .linkbtn:hover { color: #cfcfcf; text-decoration: underline; }
-  .set-version { color: #6a6a6a; font-size: 9.5px; padding-top: 10px; }
+  .dd.open .dd-list { display: block; }
+  .dd-item {
+    position: relative;
+    padding: 4px 8px 4px 22px;
+    color: #b4b4b4;
+    font-size: 11px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .dd-item:hover { background: #333338; color: #ffffff; }
+  .dd-item.active { background: #3d3d40; color: #e6e6e6; }
+  .dd-item.active::before {
+    content: '\2713';
+    position: absolute;
+    left: 8px;
+    top: 4px;
+    color: #b4b4b4;
+  }
+  .set-version { color: #6a6a6a; font-size: 11.5px; padding: 0 2px; }
   .set-version a { color: #8a8a8a; text-decoration: none; cursor: pointer; }
   .set-version a:hover { color: #cfcfcf; text-decoration: underline; }
 </style>
 </head>
 <body>
 
-  <div class="set-block">
-    <div class="set-label" id="lblHotkey">Hotkey</div>
-    <input id="hotkeyField" class="set-input" readonly value="">
-  </div>
+  <div class="set-group">
 
-  <div class="set-block">
-    <div class="set-label" id="lblHotkeyCommand">Command hotkey</div>
-    <input id="hotkeyField2" class="set-input" readonly value="">
-    <div class="set-note" id="setNote"></div>
-  </div>
-
-  <div class="set-block">
-    <div class="set-label" id="lblSearch">Search</div>
-    <div class="seg" id="searchSeg">
-      <button data-strict="0">Quick</button>
-      <button data-strict="1">Strict</button>
+    <div class="set-row">
+      <div class="set-label" id="lblHotkey">Search Hotkey</div>
+      <input id="hotkeyField" class="set-input" readonly value="">
     </div>
-  </div>
 
-  <div class="set-block">
-    <div class="set-label" id="lblScale">Scale</div>
-    <div class="seg" id="scaleSeg">
-      <button data-scale="0.9">90%</button>
-      <button data-scale="1">100%</button>
-      <button data-scale="1.1">110%</button>
-      <button data-scale="1.25">125%</button>
-      <button data-scale="1.5">150%</button>
+    <div class="set-row">
+      <div class="set-label" id="lblHotkeyCommand">Command Hotkey</div>
+      <input id="hotkeyField2" class="set-input" readonly value="">
     </div>
-  </div>
 
-  <div class="set-block">
-    <div class="set-label" id="lblPosition">Position</div>
-    <div class="seg" id="posSeg">
-      <button data-pos="cursor">At cursor</button>
-      <button data-pos="center">Center</button>
-      <button data-pos="custom">Custom</button>
+    <div class="set-row">
+      <div class="set-label" id="lblSearch">Quick Search</div>
+      <label class="switch">
+        <input type="checkbox" id="quickSearchToggle">
+        <span class="knob"></span>
+      </label>
     </div>
-  </div>
 
-  <div class="set-actions">
-    <button id="refreshEffectsBtn" class="linkbtn">Refresh effects</button>
-    <button id="clearRecentsBtn" class="linkbtn">Clear recent</button>
+    <div class="set-row">
+      <div class="set-label" id="lblScale">Scale</div>
+      <div class="dd" id="scaleDd">
+        <button type="button" class="set-select" id="scaleBtn">100%</button>
+        <div class="dd-list" id="scaleList">
+          <div class="dd-item" data-scale="0.9">90%</div>
+          <div class="dd-item" data-scale="1">100%</div>
+          <div class="dd-item" data-scale="1.1">110%</div>
+          <div class="dd-item" data-scale="1.25">125%</div>
+          <div class="dd-item" data-scale="1.5">150%</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="set-row">
+      <div class="set-label" id="lblPosition">Position</div>
+      <div class="dd" id="posDd">
+        <button type="button" class="set-select" id="posBtn">At cursor</button>
+        <div class="dd-list" id="posList">
+          <div class="dd-item" data-pos="cursor">At Cursor</div>
+          <div class="dd-item" data-pos="center">Center</div>
+          <div class="dd-item" data-pos="custom">Custom</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="set-actions">
+      <button id="refreshEffectsBtn" class="set-btn">Refresh Effects</button>
+      <button id="clearRecentsBtn" class="set-btn">Clear Recent</button>
+    </div>
   </div>
 
   <div class="set-version">
-    <span id="versionLine">Effects Finder</span> ·
+    <span id="versionLine">Effects Finder</span> -
     <a id="authorLink">by k0v3R</a>
   </div>
 
@@ -195,21 +283,15 @@
   function applyStaticTexts() {
     if (els.lblHotkey) els.lblHotkey.textContent = t('settingsHotkey');
     if (els.lblHotkeyCommand) els.lblHotkeyCommand.textContent = t('settingsHotkeyCommand');
-    if (els.lblSearch) els.lblSearch.textContent = t('searchMode');
+    if (els.lblSearch) els.lblSearch.textContent = t('settingsQuick');
     if (els.lblScale) els.lblScale.textContent = t('settingsScale');
     if (els.lblPosition) els.lblPosition.textContent = t('settingsPosition');
     if (els.refreshEffectsBtn) els.refreshEffectsBtn.textContent = t('refreshEffects');
     if (els.clearRecentsBtn) els.clearRecentsBtn.textContent = t('clearRecents');
-    if (els.searchSeg) {
-      var quick = els.searchSeg.querySelector('[data-strict="0"]');
-      var strict = els.searchSeg.querySelector('[data-strict="1"]');
-      if (quick) quick.textContent = t('searchQuick');
-      if (strict) strict.textContent = t('searchStrict');
-    }
-    if (els.posSeg) {
-      var cursor = els.posSeg.querySelector('[data-pos="cursor"]');
-      var center = els.posSeg.querySelector('[data-pos="center"]');
-      var custom = els.posSeg.querySelector('[data-pos="custom"]');
+    if (els.posList) {
+      var cursor = els.posList.querySelector('[data-pos="cursor"]');
+      var center = els.posList.querySelector('[data-pos="center"]');
+      var custom = els.posList.querySelector('[data-pos="custom"]');
       if (cursor) cursor.textContent = t('posCursor');
       if (center) center.textContent = t('posCenter');
       if (custom) custom.textContent = t('posCustom');
@@ -222,45 +304,60 @@
     }
   }
 
-  function syncSegButtons() {
-    if (els.scaleSeg) {
-      var scaleButtons = els.scaleSeg.querySelectorAll('button');
-      for (var i = 0; i < scaleButtons.length; i++) {
-        var value = parseFloat(scaleButtons[i].getAttribute('data-scale'));
-        if (Math.abs(value - state.scale) < 0.001) scaleButtons[i].classList.add('active');
-        else scaleButtons[i].classList.remove('active');
+  function syncControls() {
+    if (els.quickToggle) els.quickToggle.checked = !state.searchStrict;
+    if (els.scaleList) {
+      var value = String(state.scale);
+      var items = els.scaleList.querySelectorAll('.dd-item');
+      var matched = null;
+      for (var i = 0; i < items.length; i++) {
+        if (items[i].getAttribute('data-scale') === value) {
+          items[i].classList.add('active');
+          matched = items[i];
+        } else {
+          items[i].classList.remove('active');
+        }
       }
+      /* Prefs may hold a value outside the presets (manual edit): show it
+         instead of leaving the dropdown without a selection. */
+      if (!matched) {
+        matched = document.createElement('div');
+        matched.className = 'dd-item active';
+        matched.setAttribute('data-scale', value);
+        matched.textContent = Math.round(state.scale * 100) + '%';
+        els.scaleList.appendChild(matched);
+      }
+      if (els.scaleBtn) els.scaleBtn.textContent = matched.textContent;
     }
-    if (els.posSeg) {
-      var posButtons = els.posSeg.querySelectorAll('button');
-      for (var q = 0; q < posButtons.length; q++) {
-        var isPos = posButtons[q].getAttribute('data-pos') === state.position;
-        if (isPos) posButtons[q].classList.add('active');
-        else posButtons[q].classList.remove('active');
+    if (els.posList) {
+      var posItems = els.posList.querySelectorAll('.dd-item');
+      var posMatched = null;
+      for (var q = 0; q < posItems.length; q++) {
+        if (posItems[q].getAttribute('data-pos') === state.position) {
+          posItems[q].classList.add('active');
+          posMatched = posItems[q];
+        } else {
+          posItems[q].classList.remove('active');
+        }
       }
-    }
-    if (els.searchSeg) {
-      var searchButtons = els.searchSeg.querySelectorAll('button');
-      for (var s = 0; s < searchButtons.length; s++) {
-        var isStrict = searchButtons[s].getAttribute('data-strict') === '1';
-        if (isStrict === state.searchStrict) searchButtons[s].classList.add('active');
-        else searchButtons[s].classList.remove('active');
-      }
+      if (posMatched && els.posBtn) els.posBtn.textContent = posMatched.textContent;
     }
   }
 
-  function setNote(text, cls) {
-    if (!els.setNote) return;
-    els.setNote.textContent = text || '';
-    els.setNote.className = 'set-note' + (cls ? ' ' + cls : '');
+  function closeDropdowns() {
+    if (els.scaleDd) els.scaleDd.classList.remove('open');
+    if (els.posDd) els.posDd.classList.remove('open');
   }
+
+  /* No status line in the panel (removed per feedback): refresh/clear are
+     silent, and hotkey hints live inside the field itself. */
 
   function applyPrefs(p) {
     if (!p || typeof p !== 'object') return;
     if (typeof p.scale === 'number' && p.scale >= 0.8 && p.scale <= 2) state.scale = p.scale;
     if (typeof p.searchStrict === 'boolean') state.searchStrict = p.searchStrict;
     if (p.position === 'cursor' || p.position === 'center' || p.position === 'custom') state.position = p.position;
-    syncSegButtons();
+    syncControls();
   }
 
   function loadRemotePrefs() {
@@ -323,15 +420,26 @@
     return mods;
   }
 
+  /* Cancels a running hotkey capture: pressed border goes away and the
+     field falls back to hover/idle color. */
+  function cancelCapture() {
+    var n = state.captureTarget;
+    if (!n) return;
+    state.captureTarget = 0;
+    var field = (n === 2) ? els.hotkeyField2 : els.hotkeyField;
+    field.classList.remove('capturing');
+    field.value = ((n === 2) ? state.hotkey2Label : state.hotkeyLabel) || t('notSet');
+  }
+
   function onKey(e) {
-    if (!state.captureTarget) return;
+    if (!state.captureTarget) {
+      if (e.key === 'Escape') closeDropdowns();
+      return;
+    }
     var n = state.captureTarget;
     var field = (n === 2) ? els.hotkeyField2 : els.hotkeyField;
     if (e.key === 'Escape') {
-      state.captureTarget = 0;
-      field.classList.remove('capturing');
-      field.value = ((n === 2) ? state.hotkey2Label : state.hotkeyLabel) || t('notSet');
-      setNote('');
+      cancelCapture();
       return;
     }
     if (e.key === 'Control' || e.key === 'Shift' || e.key === 'Alt' || e.key === 'Meta') return;
@@ -340,7 +448,8 @@
     var vk = vkFromEvent(e);
     var label = labelFromEvent(e);
     if (!mods || !vk || !label) {
-      setNote(t('noteNeedModifier'), 'err');
+      /* Hint inside the field; capture continues. */
+      field.value = t('noteNeedModifier');
       return;
     }
     e.preventDefault();
@@ -352,10 +461,8 @@
         if (n === 2) state.hotkey2Label = label;
         else state.hotkeyLabel = label;
         field.value = label;
-        setNote(t('noteSavedRestart'), 'ok');
       } else {
         field.value = ((n === 2) ? state.hotkey2Label : state.hotkeyLabel) || t('notSet');
-        setNote(t('noteBadCombo'), 'err');
       }
     });
   }
@@ -390,10 +497,13 @@
     els.lblPosition = document.getElementById('lblPosition');
     els.hotkeyField = document.getElementById('hotkeyField');
     els.hotkeyField2 = document.getElementById('hotkeyField2');
-    els.setNote = document.getElementById('setNote');
-    els.searchSeg = document.getElementById('searchSeg');
-    els.scaleSeg = document.getElementById('scaleSeg');
-    els.posSeg = document.getElementById('posSeg');
+    els.quickToggle = document.getElementById('quickSearchToggle');
+    els.scaleDd = document.getElementById('scaleDd');
+    els.scaleBtn = document.getElementById('scaleBtn');
+    els.scaleList = document.getElementById('scaleList');
+    els.posDd = document.getElementById('posDd');
+    els.posBtn = document.getElementById('posBtn');
+    els.posList = document.getElementById('posList');
     els.refreshEffectsBtn = document.getElementById('refreshEffectsBtn');
     els.clearRecentsBtn = document.getElementById('clearRecentsBtn');
     els.versionLine = document.getElementById('versionLine');
@@ -412,78 +522,98 @@
     state.mock = !window.__adobe_cep__;
     EFBridge.mock = state.mock;
     document.getElementById('authorLink').textContent = 'by k0v3R';
-    els.versionLine.textContent = 'Effects Finder ' + (manifestVersion || '0.8.6') + (state.mock ? ' (demo)' : '');
+    els.versionLine.textContent = 'Effects Finder ' + (manifestVersion || '0.8.7') + (state.mock ? ' (demo)' : '');
     document.getElementById('authorLink').addEventListener('click', openAuthorLink);
 
     document.addEventListener('keydown', onKey);
 
     els.hotkeyField.addEventListener('click', function () {
+      cancelCapture(); /* another field may be capturing */
       state.captureTarget = 1;
       els.hotkeyField.classList.add('capturing');
       els.hotkeyField.classList.remove('error');
       els.hotkeyField.value = t('notePressKeys');
-      setNote(t('noteEscCancel'));
       els.hotkeyField.blur();
     });
 
     els.hotkeyField2.addEventListener('click', function () {
+      cancelCapture();
       state.captureTarget = 2;
       els.hotkeyField2.classList.add('capturing');
       els.hotkeyField2.classList.remove('error');
       els.hotkeyField2.value = t('notePressKeys');
-      setNote(t('noteEscCancel'));
       els.hotkeyField2.blur();
     });
 
-    if (els.searchSeg) {
-      els.searchSeg.addEventListener('click', function (e) {
-        var value = e.target && e.target.getAttribute ? e.target.getAttribute('data-strict') : null;
-        if (value === null) return;
-        state.searchStrict = (value === '1');
+    if (els.quickToggle) {
+      els.quickToggle.addEventListener('change', function () {
+        /* Toggle on = Quick (non-strict) search, off = Strict. */
+        state.searchStrict = !els.quickToggle.checked;
         savePrefsPatch({ searchStrict: state.searchStrict });
-        syncSegButtons();
       });
     }
 
-    if (els.scaleSeg) {
-      els.scaleSeg.addEventListener('click', function (e) {
+    if (els.scaleDd) {
+      els.scaleBtn.addEventListener('click', function () {
+        var wasOpen = els.scaleDd.classList.contains('open');
+        closeDropdowns();
+        if (!wasOpen) els.scaleDd.classList.add('open');
+        els.scaleBtn.blur(); /* no lingering focus: border falls back to hover/idle */
+      });
+      els.scaleList.addEventListener('click', function (e) {
         var value = e.target && e.target.getAttribute ? e.target.getAttribute('data-scale') : null;
-        if (!value) return;
+        if (value === null) return;
         state.scale = parseFloat(value) || 1;
         savePrefsPatch({ scale: state.scale });
-        syncSegButtons();
+        syncControls();
+        closeDropdowns();
+        els.scaleBtn.blur();
       });
     }
 
-    if (els.posSeg) {
-      els.posSeg.addEventListener('click', function (e) {
+    if (els.posDd) {
+      els.posBtn.addEventListener('click', function () {
+        var wasOpen = els.posDd.classList.contains('open');
+        closeDropdowns();
+        if (!wasOpen) els.posDd.classList.add('open');
+        els.posBtn.blur();
+      });
+      els.posList.addEventListener('click', function (e) {
         var mode = e.target && e.target.getAttribute ? e.target.getAttribute('data-pos') : null;
         if (!mode) return;
         state.position = mode;
         savePrefsPatch({ position: state.position });
-        syncSegButtons();
+        syncControls();
+        closeDropdowns();
+        els.posBtn.blur();
       });
     }
 
+    /* Click outside a dropdown closes it; outside the hotkey fields it also
+       cancels a running capture, so no pressed border sticks. */
+    document.addEventListener('click', function (e) {
+      var inside = e.target && e.target.closest ? e.target.closest('.dd') : null;
+      if (!inside) closeDropdowns();
+      var id = e.target && e.target.id;
+      if (id !== 'hotkeyField' && id !== 'hotkeyField2') cancelCapture();
+    });
+
     if (els.refreshEffectsBtn) {
       els.refreshEffectsBtn.addEventListener('click', function () {
-        setNote(t('noteRefreshing'), 'ok');
-        hostCall('resetCache', [], function (res) {
-          if (res && res.ok) setNote(t('noteCacheCleared'), 'ok');
-          else setNote(t('statusError', [res && res.error ? res.error : t('unknownError')]), 'err');
-        });
+        hostCall('resetCache', [], function () {});
+        els.refreshEffectsBtn.blur();
       });
     }
 
     if (els.clearRecentsBtn) {
       els.clearRecentsBtn.addEventListener('click', function () {
         savePrefsPatch({ recents: [], cmdRecents: [] });
-        setNote(t('noteRecentsCleared'), 'ok');
+        els.clearRecentsBtn.blur();
       });
     }
 
     applyStaticTexts();
-    syncSegButtons();
+    syncControls();
 
     if (state.mock) {
       els.hotkeyField.value = t('notSet') + ' (demo)';
@@ -492,10 +622,7 @@
     }
 
     ensureHostLoaded(function (okHost) {
-      if (!okHost) {
-        setNote(t('statusHostMissing'), 'err');
-        return;
-      }
+      if (!okHost) return; /* no status line: the fields keep their defaults */
       loadRemotePrefs();
     });
   }

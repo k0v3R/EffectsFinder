@@ -23,10 +23,11 @@
     noDatabase: 'Effects are not loaded — see shell.log',
 
     settingsHotkey: 'Search Hotkey',
-    settingsHotkeyCommand: 'Command hotkey',
+    settingsHotkeyCommand: 'Command Hotkey',
+    settingsQuick: 'Quick Search',
     settingsScale: 'Scale',
     settingsPosition: 'Position',
-    posCursor: 'At cursor',
+    posCursor: 'At Cursor',
     posCenter: 'Center',
     posCustom: 'Custom',
     searchMode: 'Search',
@@ -42,7 +43,7 @@
     recentTitle: 'Recent',
     recentPlaceholder: 'Recent effects',
     recentEmpty: 'No recent effects yet',
-    notSet: 'not set',
+    notSet: 'Not Set',
     notePressKeys: 'Press a key combination…',
     noteEscCancel: 'Esc to cancel.',
     noteNeedModifier: 'Use Ctrl, Alt, Shift or Win.',
@@ -54,9 +55,9 @@
     noteRecentsCleared: 'Recent cleared.',
     noteCacheCleared: 'Cache cleared. The search window re-reads effects on next open.',
     noteRefreshing: 'Re-reading effects…',
-    refreshEffects: 'Refresh effects',
+    refreshEffects: 'Refresh Effects',
     loadingEffects: 'Loading effects…',
-    clearRecents: 'Clear recent',
+    clearRecents: 'Clear Recent',
     statusApplied: '✓ “{0}” → applied to {1} clip(s)',
     statusAppliedEdit: '✓ “{0}” → applied to {1} edit point(s)',
     statusAppliedSelection: '✓ “{0}” → applied to {1} edit point(s) of the selection',
@@ -79,7 +80,7 @@
     emptyResponse: 'Empty reply from Premiere.',
     evalError: 'Script error in Premiere (EvalScript error).',
     badResponse: 'Unrecognised reply from Premiere: {0}',
-    notSetHotkey: 'not set'
+    notSetHotkey: 'Not Set'
   };
 
   function t(key, params) {

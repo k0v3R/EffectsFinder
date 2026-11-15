@@ -888,7 +888,7 @@ function EF_applyAtEdit(kind, name, seq) {
 
 $._EFF_ = {
 
-  version: '0.8.6',
+  version: '0.8.7',
 
   ping: function () {
     try {

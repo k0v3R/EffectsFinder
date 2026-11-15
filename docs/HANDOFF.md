@@ -1,5 +1,92 @@
 # EffectsFinder — handoff: the plugin (current state)
 
+> **2026-11-15.** Version bump **0.8.6 → 0.8.7** (explicit user request)
+> after the settings-panel restyle session. Applied to every §6 location:
+> `CSXS/manifest.xml` (`ExtensionBundleVersion` + both extension `Version`
+> attributes, and both `MainPath` cache-busters `?v=085` → `?v=087` — the
+> new panel page loads without a manual cep_cache/WebView2 clear),
+> `jsx/ppro.jsx` (`$._EFF_.version`), `panel.html` (`versionLine`
+> fallback), `hotkey/EffectsFinderShell.cs` (`AppVersion` — source only,
+> the exe picks it up on its next `build-hotkey.ps1` run),
+> `scripts/build-zxp.ps1` (default `$Version`). README "Актуальная
+> версия" → 0.8.7. The built exes still embed 0.8.6 until rebuilt:
+> `hotkey/EffectsFinderShell.exe` (shell), `dist/EffectsFinder-Plugin.exe`
+> and `dist/EffectsFinder-Commands.exe` (installer payloads). No zip
+> backup (superseded by commits); tag `v0.8.7` on commit. Historical
+> "(0.8.6)" mentions in comments/entries are dates of past fixes, left
+> as is.
+
+> **2026-11-15.** Settings panel layout polish (panel.html): group frame
+> border `#0e0e0e`, corner radius 3px; controls
+> (`.set-input`/`.set-select`/`.set-btn`) have
+> an idle border `#303030`, hover `#4b4b4b` (`--border-light`) and a
+> pressed border `#6a6a6e` (`:focus`/`.capturing`/`:active`/`.dd.open` —
+> the hotkey-capture border is now gray, not the blue accent); all fixed
+> at **24px** height (`line-height:22px` for button text); the Quick
+> Search switch is 24×13 (knob 7px, travel to left 14px);
+> `.set-row` fixed at 30px height (no padding) so spacing between
+> settings is uniform; `.set-actions` is now one row
+> (`justify-content:flex-end`) with Refresh effects and Clear recent
+> side by side, pinned to the bottom-right corner of the group frame
+> (`.set-group` is a flex column, actions `margin-top:auto`).
+> Verified in mock mode: control heights 24, row gaps exactly 30,
+> actions flush right/bottom inside the frame; footer text raised to
+> 11.5px (same as the setting labels). Pressed states are strictly
+> transient now: the pressed border (`#6a6a6e`) applies via
+> `:active`/`:focus`/`.capturing` only — `.dd.open .set-select` no
+> longer holds it, but `.set-select:active` was added so dropdown
+> buttons still flash on click (release → hover/idle; the popup itself
+> is the open indicator); clicking outside the hotkey fields
+> cancels a running capture (`cancelCapture()` — border falls back to
+> idle/hover, prompt value restored; a second field's click cancels the
+> first field's capture), and all buttons `blur()` in their click
+> handlers so no focus lingers after a click in CEF. All panel labels
+> are Title Case (Command Hotkey, At Cursor, Refresh Effects, Clear
+> Recent, Not Set — strings.js, panel-only keys).
+
+> **2026-11-15.** Settings panel feedback round 2 (all in panel.html).
+> **(1)** Native `<select>` replaced by custom Premiere-style dropdowns —
+> CEF draws native popups with blue highlights and they cannot be styled:
+> `#scaleDd`/`#posDd` (`.dd` wrapper + `#scaleBtn`/`#posBtn` toggle button
+> + `#scaleList`/`#posList` popup, `.dd-item` rows). Popup = dark
+> `#191919`, border, shadow, ✓ (`\2713`) on the selected row, **gray**
+> hover/active highlight (`#333338`/`#3d3d40`) — no blue. Open is
+> mutually exclusive, closes on item pick, outside click (`closest('.dd')`)
+> and Escape (onKey, when not capturing a hotkey). Non-preset scale from
+> prefs.json gets a fallback `.dd-item` so the button label is never
+> blank. **(2)** All status notifications removed (`#setNote`, `.set-note`
+> CSS, `setNote()` and every call): refresh/clear are silent, hotkey
+> prompts live inside the field ("Press a key combination…"; a
+> modifier-less key shows the hint in the field and keeps capturing;
+> host-missing falls back to defaults silently). Those string keys remain
+> in strings.js unused. **(3)** `.set-group` border darkened to
+> `#2c2c2e` and got `flex:1` — the frame now fills the panel height with
+> empty space below the buttons, like the mockup. Ids `scaleSelect`/
+> `posSelect` no longer exist. `test-strings.js` green (44 used keys).
+> Same-version page change — clear cep_cache/WebView2 after closing
+> Premiere. No version bump.
+
+> **2026-11-15.** Settings panel restyled to the Premiere panel look
+> (user mockup): one bordered rounded group, rows are now label left /
+> control right (`.set-block` → `.set-row`), controls share a uniform
+> 120px right column. Quick/Strict segmented buttons replaced by a toggle
+> switch (`#quickSearchToggle`, checked = Quick / `searchStrict=false`,
+> accent blue when on) with a new string `settingsQuick` in strings.js;
+> Scale and Position segmented buttons replaced by dark `appearance:none`
+> selects (`#scaleSelect` value=`0.9|1|1.1|1.25|1.5`, `#posSelect`
+> `data-pos` kept for localization — a non-preset scale from prefs.json
+> gets a fallback option so the dropdown is never blank);
+> `.linkbtn` → bordered `.set-btn`, stacked right-aligned; `#setNote`
+> moved to the group bottom (still the single status line); version line
+> separator `·` → `-` and pinned to the panel bottom (flex column body).
+> JS: `syncSegButtons()` → `syncControls()`, seg click handlers →
+> `change` handlers; ids `searchSeg/scaleSeg/posSeg` are gone. Prefs
+> writes still go through `patchPrefs`, hotkey capture flow unchanged,
+> `test-strings.js` green. Same-version page change: after Premiere is
+> closed clear `%TEMP%\cep_cache\PPRO_26.2.2_com.effectsfinder.panel`
+> (+ `.launcher`) and `%APPDATA%\EffectsFinder\WebView2` so the new page
+> loads. No version bump.
+
 > **2026-11-15.** The settings author link (`#authorLink` in panel.html) now
 > opens **https://github.com/k0v3R** instead of `https://t.me/kOv3R`; the
 > handler `openTelegram` is renamed to `openAuthorLink` (the

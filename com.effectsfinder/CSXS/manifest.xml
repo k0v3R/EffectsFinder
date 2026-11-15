@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<ExtensionManifest Version="7.0" ExtensionBundleId="com.effectsfinder" ExtensionBundleVersion="0.8.6" ExtensionBundleName="Effects Finder">
+<ExtensionManifest Version="7.0" ExtensionBundleId="com.effectsfinder" ExtensionBundleVersion="0.8.7" ExtensionBundleName="Effects Finder">
   <ExtensionList>
-    <Extension Id="com.effectsfinder.panel" Version="0.8.6"/>
-    <Extension Id="com.effectsfinder.launcher" Version="0.8.6"/>
+    <Extension Id="com.effectsfinder.panel" Version="0.8.7"/>
+    <Extension Id="com.effectsfinder.launcher" Version="0.8.7"/>
   </ExtensionList>
   <ExecutionEnvironment>
     <HostList>
@@ -21,7 +21,7 @@
     <Extension Id="com.effectsfinder.panel">
       <DispatchInfo>
         <Resources>
-          <MainPath>./panel.html?v=085</MainPath>
+          <MainPath>./panel.html?v=087</MainPath>
           <ScriptPath>./jsx/ppro.jsx</ScriptPath>
           <CEFCommandLine>
             <Parameter>--allow-file-access-from-files</Parameter>
@@ -60,7 +60,7 @@
     <Extension Id="com.effectsfinder.launcher">
       <DispatchInfo>
         <Resources>
-          <MainPath>./launcher/index.html?v=085</MainPath>
+          <MainPath>./launcher/index.html?v=087</MainPath>
           <CEFCommandLine>
             <Parameter>--disable-background-timer-throttling</Parameter>
             <Parameter>--disable-renderer-backgrounding</Parameter>
