@@ -118,7 +118,34 @@ try {
     foreach ($img in $imgs) { $bw.Write($img.Data) }
     $bw.Flush(); $bw.Dispose(); $fs.Dispose()
 
-    # --- 4. Compilation ---
+    # --- 4. Free the output exe: kill a stale instance, then verify the lock
+    # is gone. CS0016: csc cannot overwrite a running exe — the build fails,
+    # the OLD exe stays in dist\ and a following test run passes against a
+    # stale binary. Match by FULL PATH, never by name: the installed shell
+    # (%APPDATA%\Adobe\CEP\extensions\...) shares the process name and must
+    # not be touched (unlike uninstall*.ps1, which kill by name on purpose —
+    # an uninstall wants everything dead).
+    $stale = Get-Process -ErrorAction SilentlyContinue |
+        Where-Object { $_.Path -and $_.Path -ieq $out }
+    if ($stale) {
+        $stale | Stop-Process -Force -ErrorAction SilentlyContinue
+        Write-Host ("Stopped a stale instance: " + $out)
+    }
+    if (Test-Path $out) {
+        $unlocked = $false
+        $deadline = (Get-Date).AddSeconds(3)
+        while (-not $unlocked -and (Get-Date) -lt $deadline) {
+            try {
+                $fs = [System.IO.File]::Open($out, [System.IO.FileMode]::Open,
+                    [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None)
+                $fs.Dispose()
+                $unlocked = $true
+            } catch { Start-Sleep -Milliseconds 200 }
+        }
+        if (-not $unlocked) { throw ("Output is locked by another process: " + $out) }
+    }
+
+    # --- 5. Compilation ---
     $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
     if (-not (Test-Path $csc)) { throw "csc.exe (.NET Framework 4.x) not found" }
 

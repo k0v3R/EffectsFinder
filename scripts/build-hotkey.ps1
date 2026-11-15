@@ -55,7 +55,34 @@ if (-not (Test-Path $coreDll) -or -not (Test-Path $winFormsDll) -or -not (Test-P
     Remove-Item $extract -Recurse -Force -ErrorAction SilentlyContinue
 }
 
-# --- 2. DLLs next to the exe (redistributed with the app under BSD-3) ---
+# --- 2. Stop a stale instance of the output exe. CS0016: csc cannot overwrite
+# a running exe, and the Copy-Item below cannot overwrite the WebView2 DLLs it
+# has loaded — the build fails and the OLD files stay behind. Match by FULL
+# PATH, never by name: the user's installed shell
+# (%APPDATA%\Adobe\CEP\extensions\...\hotkey\) shares the process name and
+# must not be touched (unlike uninstall*.ps1, which kill by name on purpose —
+# an uninstall wants everything dead).
+$stale = Get-Process -ErrorAction SilentlyContinue |
+    Where-Object { $_.Path -and $_.Path -ieq $out }
+if ($stale) {
+    $stale | Stop-Process -Force -ErrorAction SilentlyContinue
+    Write-Host ("Stopped a stale instance: " + $out)
+}
+if (Test-Path $out) {
+    $unlocked = $false
+    $deadline = (Get-Date).AddSeconds(3)
+    while (-not $unlocked -and (Get-Date) -lt $deadline) {
+        try {
+            $fs = [System.IO.File]::Open($out, [System.IO.FileMode]::Open,
+                [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None)
+            $fs.Dispose()
+            $unlocked = $true
+        } catch { Start-Sleep -Milliseconds 200 }
+    }
+    if (-not $unlocked) { throw ("Output is locked by another process: " + $out) }
+}
+
+# --- 3. DLLs next to the exe (redistributed with the app under BSD-3) ---
 Copy-Item $coreDll $outDir -Force
 Copy-Item $winFormsDll $outDir -Force
 Copy-Item $loaderDll $outDir -Force
@@ -64,7 +91,7 @@ if (-not (Test-Path $licDir)) { New-Item -ItemType Directory -Force -Path $licDi
 Copy-Item (Join-Path $sdk 'LICENSE.txt') $licDir -Force
 Copy-Item (Join-Path $sdk 'NOTICE.txt') $licDir -Force
 
-# --- 3. Compilation ---
+# --- 4. Compilation ---
 $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 if (-not (Test-Path $csc)) { throw "csc.exe (.NET Framework 4.x) not found" }
 

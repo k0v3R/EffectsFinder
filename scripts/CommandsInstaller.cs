@@ -417,15 +417,36 @@ namespace EffectsFinder
         internal static readonly FontFamily SansFamily = new FontFamily("Segoe UI");
         internal static readonly FontFamily MonoFamily = LoadFamily("JetBrains Mono", "Consolas");
 
-        /* px (96dpi) → pt, so WinForms scales text with the DPI-aware manifest. */
+        /* Fonts are immutable and handed out everywhere — paint loops included —
+           so they are cached by (family, size, style) and shared. Callers must
+           NOT dispose what Sans/Mono return: disposing a cache entry poisons
+           every later call (DrawText/MeasureText throw on a disposed Font).
+           Sharing stays safe through Control.Font too: WinForms never disposes
+           a font assigned to a control. */
+        private static readonly Dictionary<string, Font> FontCache =
+            new Dictionary<string, Font>();
+
+        private static Font CachedFont(string key, FontFamily family, float px, bool bold)
+        {
+            Font f;
+            if (!FontCache.TryGetValue(key, out f))
+            {
+                /* px (96dpi) → pt, so WinForms scales text with the DPI-aware manifest. */
+                f = new Font(family, px * 0.75f, bold ? FontStyle.Bold : FontStyle.Regular);
+                FontCache[key] = f;
+            }
+            return f;
+        }
+
         internal static Font Sans(float px, bool bold)
         {
-            return new Font(SansFamily, px * 0.75f, bold ? FontStyle.Bold : FontStyle.Regular);
+            return CachedFont("s" + (int)Math.Round(px * 100) + (bold ? "b" : "r"),
+                SansFamily, px, bold);
         }
 
         internal static Font Mono(float px)
         {
-            return new Font(MonoFamily, px * 0.75f, FontStyle.Regular);
+            return CachedFont("m" + (int)Math.Round(px * 100) + "r", MonoFamily, px, false);
         }
 
         private static FontFamily LoadFamily(string preferred, string fallback)
@@ -796,37 +817,36 @@ namespace EffectsFinder
             int chevTextW = fullTextW - ChevReserve();
             if (_measuredW != fullTextW)
             {
-                using (Font f = Ds.Sans(11f, false))
+                /* shared cached font from Ds — never dispose it here */
+                Font f = Ds.Sans(11f, false);
+                /* True DrawText line advance, measured with the same engine
+                   that renders (Font.Height can differ — a fixed clamp once
+                   let a clipped 3rd line peek through). */
+                Size l1 = TextRenderer.MeasureText("Ag", f,
+                    new Size(int.MaxValue / 2, int.MaxValue / 2), TextFormatFlags.NoPrefix);
+                Size l2 = TextRenderer.MeasureText("Ag\nAg", f,
+                    new Size(int.MaxValue / 2, int.MaxValue / 2), TextFormatFlags.NoPrefix);
+                int lineH = l2.Height - l1.Height;
+                if (lineH < Ds.S(8)) lineH = Ds.S(8);
+                /* exactly two line boxes: line 2 renders in full, line 3
+                   starts at the rect bottom and gets zero visible pixels */
+                _clampH = lineH * 2;
+                foreach (Row r in _rows)
                 {
-                    /* True DrawText line advance, measured with the same engine
-                       that renders (Font.Height can differ — a fixed clamp once
-                       let a clipped 3rd line peek through). */
-                    Size l1 = TextRenderer.MeasureText("Ag", f,
-                        new Size(int.MaxValue / 2, int.MaxValue / 2), TextFormatFlags.NoPrefix);
-                    Size l2 = TextRenderer.MeasureText("Ag\nAg", f,
-                        new Size(int.MaxValue / 2, int.MaxValue / 2), TextFormatFlags.NoPrefix);
-                    int lineH = l2.Height - l1.Height;
-                    if (lineH < Ds.S(8)) lineH = Ds.S(8);
-                    /* exactly two line boxes: line 2 renders in full, line 3
-                       starts at the rect bottom and gets zero visible pixels */
-                    _clampH = lineH * 2;
-                    foreach (Row r in _rows)
+                    r.HasOverflow = false;
+                    r.FullDescH = 0;
+                    if (r.File.Desc.Length == 0) continue;
+                    Size full = TextRenderer.MeasureText(r.File.Desc, f,
+                        new Size(Math.Max(40, fullTextW - Ds.S(2)), 100000),
+                        TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix);
+                    if (full.Height > _clampH)
                     {
-                        r.HasOverflow = false;
-                        r.FullDescH = 0;
-                        if (r.File.Desc.Length == 0) continue;
-                        Size full = TextRenderer.MeasureText(r.File.Desc, f,
-                            new Size(Math.Max(40, fullTextW - Ds.S(2)), 100000),
+                        r.HasOverflow = true;
+                        Size clipped = TextRenderer.MeasureText(r.File.Desc, f,
+                            new Size(Math.Max(40, chevTextW - Ds.S(2)), 100000),
                             TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix);
-                        if (full.Height > _clampH)
-                        {
-                            r.HasOverflow = true;
-                            Size clipped = TextRenderer.MeasureText(r.File.Desc, f,
-                                new Size(Math.Max(40, chevTextW - Ds.S(2)), 100000),
-                                TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix);
-                            int lines = (int)Math.Ceiling(clipped.Height / (float)lineH);
-                            r.FullDescH = lines * lineH + Ds.S(2);
-                        }
+                        int lines = (int)Math.Ceiling(clipped.Height / (float)lineH);
+                        r.FullDescH = lines * lineH + Ds.S(2);
                     }
                 }
                 _measuredW = fullTextW;
@@ -1290,35 +1310,35 @@ namespace EffectsFinder
             /* header block sits between the title bar and the list — painted here
                because it is static text (cheaper than three more labels) */
             int y = Ds.S(46) + Ds.S(20);
-            using (Font titleFont = Ds.Sans(13.5f, true))
-            using (Font bannerFont = Ds.Sans(11f, false))
-            using (Font pathFont = Ds.Mono(11f))
-            {
-                TextRenderer.DrawText(g, "Command Pack", titleFont,
-                    new Rectangle(x, y, w, Ds.S(24)), Ds.TextPrimary,
-                    TextFormatFlags.Left | TextFormatFlags.NoPrefix);
-                y += Ds.S(24) + Ds.S(4);
+            /* shared cached fonts from Ds — never dispose them here */
+            Font titleFont = Ds.Sans(13.5f, true);
+            Font bannerFont = Ds.Sans(11f, false);
+            Font pathFont = Ds.Mono(11f);
 
-                if (_pluginMissing)
+            TextRenderer.DrawText(g, "Command Pack", titleFont,
+                new Rectangle(x, y, w, Ds.S(24)), Ds.TextPrimary,
+                TextFormatFlags.Left | TextFormatFlags.NoPrefix);
+            y += Ds.S(24) + Ds.S(4);
+
+            if (_pluginMissing)
+            {
+                /* flat field + 1px border (no filled inset — the plugin theme
+                   is one field with separators) */
+                using (GraphicsPath p = new GraphicsPath())
                 {
-                    /* flat field + 1px border (no filled inset — the plugin theme
-                       is one field with separators) */
-                    using (GraphicsPath p = new GraphicsPath())
-                    {
-                        Ds.Round(p, new Rectangle(x, y, w, Ds.S(30)), Ds.S(5));
-                        using (Pen pen = new Pen(Ds.Border)) { g.DrawPath(pen, p); }
-                    }
-                    TextRenderer.DrawText(g,
-                        "The Effects Finder plugin was not found — the commands will only work after the plugin is installed.",
-                        bannerFont, new Rectangle(x + Ds.S(10), y, w - Ds.S(20), Ds.S(30)),
-                        Ds.Warning, TextFormatFlags.VerticalCenter | TextFormatFlags.Left |
-                        TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
-                    y += Ds.S(30) + Ds.S(4);
+                    Ds.Round(p, new Rectangle(x, y, w, Ds.S(30)), Ds.S(5));
+                    using (Pen pen = new Pen(Ds.Border)) { g.DrawPath(pen, p); }
                 }
-                TextRenderer.DrawText(g, Installer.CommandsDir(), pathFont,
-                    new Rectangle(x, y, w, Ds.S(18)), Ds.TextMuted,
-                    TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+                TextRenderer.DrawText(g,
+                    "The Effects Finder plugin was not found — the commands will only work after the plugin is installed.",
+                    bannerFont, new Rectangle(x + Ds.S(10), y, w - Ds.S(20), Ds.S(30)),
+                    Ds.Warning, TextFormatFlags.VerticalCenter | TextFormatFlags.Left |
+                    TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+                y += Ds.S(30) + Ds.S(4);
             }
+            TextRenderer.DrawText(g, Installer.CommandsDir(), pathFont,
+                new Rectangle(x, y, w, Ds.S(18)), Ds.TextMuted,
+                TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
 
             /* the plugin's separators: a line above the list (.list border-top)
                and above the status line (.status border-top) */
