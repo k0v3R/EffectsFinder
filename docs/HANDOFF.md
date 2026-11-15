@@ -1,5 +1,15 @@
 # EffectsFinder — handoff: the plugin (current state)
 
+> **2026-11-15.** The settings author link (`#authorLink` in panel.html) now
+> opens **https://github.com/k0v3R** instead of `https://t.me/kOv3R`; the
+> handler `openTelegram` is renamed to `openAuthorLink` (the
+> `cep.util.openURLInDefaultBrowser` mechanism from the 2026-11-07 hotfix is
+> untouched, `window.open` stays the last resort). docs/README.md (settings
+> description) and the §1 author contact updated to the same URL.
+> Same-version page change: `?v=` stays, and after Premiere is closed clear
+> `%TEMP%\cep_cache\PPRO_26.2.2_com.effectsfinder.panel` (+ `.launcher`) and
+> `%APPDATA%\EffectsFinder\WebView2` so the new page loads. No version bump.
+
 > **2026-11-14.** Transport and prefs fixes (docs/AUDIT.md §2.2 — all five
 > items). **(1) bridge.js safety timeout:** the shell-eval safety net fired
 > at 25 s — shorter than a cold QE enumeration (~60 s) and the shell's own
@@ -293,7 +303,7 @@ favorites and recents; settings live in a dockable CEP panel.
   Windows-only.
 * ⚠️ Adobe is moving Premiere to UXP (ExtendScript "until September 2026" while
   CEP keeps working) — a strategic risk for the whole approach.
-* Original author: **k0v3R** (t.me/kOv3R); the original code was 0.7.3.
+* Original author: **k0v3R** (github.com/k0v3R); the original code was 0.7.3.
 
 ## 2. Current state — 0.8.0 changes (§2.1–2.4, history) + 0.8.2 transitions (§2.5) + command mode UI (§2.6) + 0.8.4 single-language UI (§2.7) + premiere-pro-mcp adoption (§2.13)
 

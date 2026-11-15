@@ -362,8 +362,8 @@
 
   /* ---------- author ---------- */
 
-  function openTelegram() {
-    var url = 'https://t.me/kOv3R';
+  function openAuthorLink() {
+    var url = 'https://github.com/k0v3R';
     /* The standard CEP API lives on cep.util — on window.cep itself the method
        does not exist. That dead check used to fall through to
        createProcess('explorer.exe', …), which cannot launch system executables
@@ -413,7 +413,7 @@
     EFBridge.mock = state.mock;
     document.getElementById('authorLink').textContent = 'by k0v3R';
     els.versionLine.textContent = 'Effects Finder ' + (manifestVersion || '0.8.6') + (state.mock ? ' (demo)' : '');
-    document.getElementById('authorLink').addEventListener('click', openTelegram);
+    document.getElementById('authorLink').addEventListener('click', openAuthorLink);
 
     document.addEventListener('keydown', onKey);
 
