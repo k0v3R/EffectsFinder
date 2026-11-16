@@ -148,9 +148,9 @@ function respond(script) {
       ok: true,
       data: {
         commands: [
-          { name: 'Smart Bins', source: 'builtin', desc: 'Sort project sources into category bins' },
-          { name: 'Auto Bins', source: 'builtin', desc: 'Sort project sources by file extensions' },
-          { name: 'Demo Command', source: 'user', desc: 'Example user command' }
+          { name: 'Smart Bins' },
+          { name: 'Auto Bins' },
+          { name: 'Demo Command' }
         ]
       }
     });

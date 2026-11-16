@@ -8,18 +8,8 @@
 var EFModes = require('../com.effectsfinder/js/modes.js');
 var MODES = EFModes.MODES;
 
-var passed = 0;
-var failed = 0;
-
-function ok(cond, name, extra) {
-  if (cond) {
-    passed++;
-    console.log('  \u2713 ' + name);
-  } else {
-    failed++;
-    console.log('  \u2717 ' + name + (extra !== undefined ? ' \u2014 ' + extra : ''));
-  }
-}
+var lib = require('./test-lib.js');
+var ok = lib.ok;
 
 console.log('mode constants:');
 var values = [];
@@ -76,5 +66,4 @@ Object.keys(TABLES).forEach(function (fn) {
   });
 });
 
-console.log(passed + ' passed, ' + failed + ' failed');
-process.exit(failed ? 1 : 0);
+lib.finish();

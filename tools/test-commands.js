@@ -8,18 +8,8 @@
 global.EFSearch = require('../com.effectsfinder/js/search.js');
 var EFCommands = require('../com.effectsfinder/js/commands.js');
 
-var passed = 0;
-var failed = 0;
-
-function ok(cond, name, extra) {
-  if (cond) {
-    passed++;
-    console.log('  \u2713 ' + name);
-  } else {
-    failed++;
-    console.log('  \u2717 ' + name + (extra !== undefined ? ' \u2014 ' + extra : ''));
-  }
-}
+var lib = require('./test-lib.js');
+var ok = lib.ok;
 
 console.log('isCommandQuery:');
 ok(EFCommands.isCommandQuery('`') === true, 'bare backtick');
@@ -56,9 +46,9 @@ ok(EFCommands.isShowAllQuery(null) === false, 'null');
 
 console.log('command filtering (EFSearch over {k:"cmd", n:name}):');
 var CMD_ITEMS = [
-  { k: 'cmd', n: 'Organize', desc: 'Sort project sources into category bins' },
-  { k: 'cmd', n: 'Clear', desc: 'Remove transitions' },
-  { k: 'cmd', n: 'Demo Command', desc: 'Example user command' }
+  { k: 'cmd', n: 'Organize' },
+  { k: 'cmd', n: 'Clear' },
+  { k: 'cmd', n: 'Demo Command' }
 ];
 
 function names(results) { return results.map(function (r) { return r.item.n; }); }
@@ -98,5 +88,4 @@ var eff2 = EFSearch.search(EFFECTS.concat(CMD_ITEMS), 'clear', { kinds: { vfx: t
 ok(names(eff2).join(',') === 'Clear Sky', 'cmd kind filtered out of the effect kind set', JSON.stringify(names(eff2)));
 
 console.log('');
-console.log('passed: ' + passed + ', failed: ' + failed);
-process.exit(failed ? 1 : 0);
+lib.finish();

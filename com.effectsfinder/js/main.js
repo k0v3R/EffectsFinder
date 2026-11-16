@@ -62,7 +62,6 @@
   var state = {
     items: [],
     counts: { vfx: 0, afx: 0, vtr: 0, atr: 0 },
-    dbError: null,
     favs: [],
     recents: [],
     cmdFavs: [],                     // favorite commands (id = 'cmd\u0001name')
@@ -108,11 +107,6 @@
 
   /* ---------- transport to Premiere ---------- */
 
-  function evalHost(expr, cb) {
-    if (state.mock) { cb(''); return; }
-    EFBridge.evalScript(expr, cb);
-  }
-
   function mockCall(name, args, cb) {
     window.setTimeout(function () {
       if (name === 'getDatabase') {
@@ -121,9 +115,9 @@
         cb({ ok: true, data: { applied: 1, failed: 0, name: args[1], kind: args[0], verified: false } });
       } else if (name === 'listCommands') {
         cb({ ok: true, data: { commands: [
-          { name: 'Smart Bins', source: 'builtin', desc: 'Sort project sources into category bins' },
-          { name: 'Auto Bins', source: 'builtin', desc: 'Sort project sources by file extensions' },
-          { name: 'Demo Command', source: 'user', desc: 'Example user command' }
+          { name: 'Smart Bins' },
+          { name: 'Auto Bins' },
+          { name: 'Demo Command' }
         ] } });
       } else if (name === 'runCommand') {
         cb({ ok: true, data: { name: args[0], message: 'mock: finished' } });
@@ -219,12 +213,17 @@
     };
   }
 
-  /* String-array prefs (favs/recents for effects and commands). */
+  /* String-array prefs (favs/recents for effects and commands). Each id is
+     repaired (EFSearch.normalizeId: ids written by the pre-fix serializer
+     lost their \u0001 separator) and deduped — the broken period could only
+     append duplicates, never remove them. */
   function applyIdList(p, field, target, cap) {
     if (!(p[field] instanceof Array)) return;
     state[target] = [];
     for (var i = 0; i < p[field].length; i++) {
-      if (typeof p[field][i] === 'string') state[target].push(p[field][i]);
+      if (typeof p[field][i] !== 'string') continue;
+      var id = EFSearch.normalizeId(p[field][i]);
+      if (state[target].indexOf(id) < 0) state[target].push(id);
     }
     if (cap && state[target].length > cap) state[target].length = cap;
   }
@@ -309,11 +308,6 @@
     els.search.placeholder = t('searchPlaceholder');
   }
 
-  /* Mode-dependent texts: the search bar placeholder. */
-  function applyStaticTexts() {
-    syncPlaceholder();
-  }
-
   /* ---------- window size ---------- */
 
   /* List content height: children + paddings + BORDER (otherwise the window
@@ -357,20 +351,6 @@
   }
 
   /* ---------- rendering ---------- */
-
-  function setStatus(text, cls) {
-    /* The window itself never shows status plates. */
-    if (state.shell) return;
-    if (!els.status) return;
-    if (!text) {
-      els.status.hidden = true;
-      els.status.textContent = '';
-      return;
-    }
-    els.status.hidden = false;
-    els.status.textContent = text;
-    els.status.className = 'status' + (cls ? ' ' + cls : '');
-  }
 
   function rowHtml(entry, index) {
     var item = entry.item;
@@ -464,13 +444,15 @@
    */
   function renderCommands() {
     /* In the mode there is no ` prefix in the input — the whole query filters. */
-    var rest = EFModes.isCmdFamily(state.mode) ? state.query : (EFCommands.restOfQuery(state.query) || '');
+    var rest = EFModes.isCmdFamily(state.mode)
+      ? state.query
+      : (window.EFCommands ? (EFCommands.restOfQuery(state.query) || '') : state.query);
     rest = rest.replace(/^\s+|\s+$/g, '');
     /* "all" (any case, any keyboard layout) is the show-all keyword: it
        empties the query for the engine — no token matching, the wide
        limit — while the non-empty input keeps the list open. In the
        favorites / recents sub-modes it shows that whole sub-list. */
-    var q = EFCommands.isShowAllQuery(rest) ? '' : rest;
+    var q = (window.EFCommands && EFCommands.isShowAllQuery(rest)) ? '' : rest;
 
     function draw(list) {
       /* Command recents: the dblclick sub-mode on an empty query. */
@@ -494,7 +476,7 @@
 
       var items = [];
       for (var i = 0; i < list.length; i++) {
-        items.push({ k: 'cmd', n: list[i].name, desc: list[i].desc || '', source: list[i].source || '' });
+        items.push({ k: 'cmd', n: list[i].name });
       }
       /* Command favorites/recents double as ranking boosts in the engine. */
       var results = EFSearch.search(items, q, {
@@ -523,10 +505,9 @@
         state.commandsList = res.data.commands;
       } else {
         state.commandsList = [];
-        setStatus(t('statusError', [res && res.error ? res.error : t('unknownError')]), 'err');
       }
       /* The query may have changed while the list was loading. */
-      if (EFModes.isCmdFamily(state.mode) || EFCommands.isCommandQuery(state.query)) renderCommands();
+      if (EFModes.isCmdFamily(state.mode) || (window.EFCommands && EFCommands.isCommandQuery(state.query))) renderCommands();
     });
   }
 
@@ -640,42 +621,26 @@
 
   /* ---------- apply ---------- */
 
-  function applyEntry(atStart) {
+  function applyEntry() {
     if (state.busy) return;
     var entry = state.visible[state.highlighted];
     if (!entry) return;
     var item = entry.item;
     if (item.k === 'cmd') { runCommand(item); return; }
     state.busy = true;
-    setStatus(t('statusBusy', [item.n]), 'busy');
 
-    hostCall('apply', [item.k, item.n, !!atStart], function (res) {
+    hostCall('apply', [item.k, item.n], function (res) {
       state.busy = false;
       if (res && res.ok) {
-        var d = res.data || {};
         pushRecent(item);
         state.query = '';
         if (els.search) els.search.value = '';
         state.highlighted = 0;
         syncTypingState();
         render();
-        var msg = (d.mode === 'edit')
-          ? t('statusAppliedEdit', [d.name || item.n, d.applied])
-          : (d.mode === 'selection')
-            ? t('statusAppliedSelection', [d.name || item.n, d.applied])
-            : t('statusApplied', [d.name || item.n, d.applied]);
-        if (d.skippedLocked) msg += t('statusLockedSkipped', [d.skippedLocked]);
-        if (item.k === 'vtr' || item.k === 'atr') {
-          if (d.durationFrames === null || d.durationFrames === undefined) msg += t('statusDurationUnknown');
-          else if (d.durationMatched === false) msg += t('statusDurationClamped', [d.durationFrames]);
-        }
-        if (d.failed) msg += t('statusAppliedFailed', [d.failed]);
-        if (d.verified === false) msg += t('statusUnverified');
-        setStatus(msg, 'ok');
         if (state.shell) EFBridge.hide();
         else focusSearch();
       } else {
-        setStatus(t('statusError', [res && res.error ? res.error : t('unknownError')]), 'err');
         focusSearch();
       }
     });
@@ -710,7 +675,6 @@
     if (!entry) return;
     toggleFav(entry.item);
     render();
-    setStatus(t('statusFavorite', [entry.item.n, t(isFav(entry.item) ? 'favAdded' : 'favRemoved')]));
     focusSearch();
   }
 
@@ -719,7 +683,6 @@
     if (!entry) return;
     toggleCmdFav(entry.item);
     render();
-    setStatus(t('statusFavorite', [entry.item.n, t(isCmdFav(entry.item) ? 'favAdded' : 'favRemoved')]));
     focusSearch();
   }
 
@@ -738,7 +701,7 @@
       var tag = e.target && e.target.tagName ? e.target.tagName : '';
       if (tag === 'BUTTON') return;
       e.preventDefault();
-      applyEntry(e.shiftKey);
+      applyEntry();
       return;
     }
     if (e.key === 'Escape') {
@@ -782,7 +745,6 @@
     syncPlaceholder(); /* picks the command-mode placeholder when cmd=true */
     syncCmdState();
     syncFavBtn();
-    applyStaticTexts();
     render();
   }
 
@@ -816,22 +778,6 @@
 
   /* ---------- database ---------- */
 
-  function applyDb(data) {
-    /* Hide pseudo-effects that are absent from the Effects panel (see search.js). */
-    state.items = EFSearch.filterHidden(data.items || []);
-    state.counts = { vfx: 0, afx: 0, vtr: 0, atr: 0 };
-    for (var i = 0; i < state.items.length; i++) {
-      var k = state.items[i].k;
-      if (Object.prototype.hasOwnProperty.call(state.counts, k)) state.counts[k]++;
-    }
-    state.dbError = null;
-    if (state.shell) {
-      EFBridge.log('db: ' + state.items.length + ' (' + state.counts.vfx + 'vfx/' + state.counts.afx + 'afx/' +
-        state.counts.vtr + 'vtr/' + state.counts.atr + 'atr)');
-    }
-    render();
-  }
-
   function flattenParts() {
     var items = [];
     for (var k = 0; k < KINDS.length; k++) {
@@ -842,9 +788,13 @@
     return items;
   }
 
-  function applyPartial() {
+  /* Rebuild the visible item list and the kind counts, then render. The demo
+     database and the live parts flow (finishLoading / accept) share it —
+     previously this logic lived twice (applyDb for the mock, applyPartial
+     for the real path) and only one of the copies was ever tested. */
+  function applyItems(rawItems) {
     /* Hide pseudo-effects that are absent from the Effects panel (see search.js). */
-    state.items = EFSearch.filterHidden(flattenParts());
+    state.items = EFSearch.filterHidden(rawItems || []);
     state.counts = { vfx: 0, afx: 0, vtr: 0, atr: 0 };
     for (var i = 0; i < state.items.length; i++) {
       var k = state.items[i].k;
@@ -855,7 +805,7 @@
 
   function finishLoading() {
     state.loading = false;
-    applyPartial();
+    applyItems(flattenParts());
     if (state.shell) {
       EFBridge.log('db: ' + state.items.length + ' (' + state.counts.vfx + 'vfx/' + state.counts.afx + 'afx/' +
         state.counts.vtr + 'vtr/' + state.counts.atr + 'atr)');
@@ -871,11 +821,10 @@
    * only the missing ones.
    */
   function loadDatabase(force) {
-    if (state.mock) { applyDb({ items: MOCK_DB, notes: [] }); return; }
+    if (state.mock) { applyItems(MOCK_DB); return; }
 
     state.loading = true;
     state.highlighted = 0;
-    setStatus(t('statusLoading'), 'busy');
     if (state.shell) EFBridge.log('db: start' + (force ? ' (refresh)' : ''));
     render();
 
@@ -903,13 +852,13 @@
         remaining--;
         if (remaining === 0) {
           if (quiet) {
-            applyPartial();
+            applyItems(flattenParts());
             if (state.shell) EFBridge.log('db: background rebuild done');
           } else {
             finishLoading();
           }
         } else {
-          applyPartial();
+          applyItems(flattenParts());
         }
       }
 
@@ -952,15 +901,13 @@
     if (force) hostCall('resetCache', [], function () { readCache(); });
     else readCache();
   }
+  /* Hidden support hook (?diag): silent in the UI — one line into shell.log. */
   function runDiagnostics() {
-    setStatus('…', 'busy');
     hostCall('diagnostics', [], function (res) {
-      if (res && res.ok) {
+      if (res && res.ok && state.shell) {
         var d = res.data || {};
-        var methods = d.qeProjectMethods || [];
-        setStatus(t('statusDiag', [d.appVersion, methods.length, t(d.hasGetAudioTransitionList ? 'yes' : 'no')]), 'demo');
-      } else {
-        setStatus(t('statusError', [res && res.error ? res.error : t('unknownError')]), 'err');
+        EFBridge.log('diag: ' + d.appVersion + ' qe=' + (d.qeProjectMethods || []).length +
+          ' audioTr=' + (d.hasGetAudioTransitionList ? 'yes' : 'no'));
       }
     });
   }
@@ -970,7 +917,6 @@
   function init() {
     els.search = document.getElementById('search');
     els.list = document.getElementById('list');
-    els.status = document.getElementById('status');
     els.bar = document.getElementById('bar');
     els.lead = document.getElementById('lead');
     els.favBtn = document.getElementById('favBtn');
@@ -978,7 +924,10 @@
     els.app = document.getElementById('app');
 
     state.shell = !!(window.EFBridge && EFBridge.isShell);
-    state.mock = !state.shell && !window.__adobe_cep__;
+    /* The window (index.html) is only ever loaded by the shell (isShell=true)
+       or by a browser in demo mode — the manifest does not reference it, so
+       the plain-CEP case never happens. */
+    state.mock = !state.shell;
     EFBridge.mock = state.mock;
     if (state.shell) document.body.classList.add('shell');
 
@@ -999,7 +948,7 @@
           v = v.split('`').join('');
           toggle = true;
         }
-        if (!EFModes.isCmdFamily(state.mode) && v && EFCommands.isCommandQuery(v)) {
+        if (window.EFCommands && !EFModes.isCmdFamily(state.mode) && v && EFCommands.isCommandQuery(v)) {
           v = EFCommands.restOfQuery(v);
           toggle = true;
         }
@@ -1059,7 +1008,7 @@
           if (clicked && clicked.item && clicked.item.k === 'cmd') toggleCmdFavAt(idx);
           else toggleFavAt(idx);
         }
-        else applyEntry(false);
+        else applyEntry();
       });
     }
 
@@ -1126,12 +1075,12 @@
       });
     }
 
-    /* Shell messages: re-read settings on show (they are changed in the panel). */
+    /* Shell messages: re-read settings on show (they are changed in the panel).
+       The 'hello' message the shell sends first is ignored — the current combo
+       is read by the settings panel, not the window. */
     if (state.shell && EFBridge.onMessage) {
       EFBridge.onMessage(function (msg) {
-        if (msg.type === 'hello') {
-          /* the current combo is read by the settings panel */
-        } else if (msg.type === 'shown') {
+        if (msg.type === 'shown') {
           /* msg.cmd: opened by the command hotkey — the mode is applied inside
              the reset so there is a single render, with no search-mode flash. */
           resetSession(!!msg.cmd);
@@ -1149,46 +1098,38 @@
     if (state.mock) {
       loadDatabase();
     } else {
-      var persistent = state.shell
-        ? function (next) { next(); }
-        : function (next) {
-            evalHost("app.setExtensionPersistent && app.setExtensionPersistent('com.effectsfinder.panel', 1)", next);
-          };
-      persistent(function () {
-        ensureHostLoaded(function (okHost) {
-          if (!okHost) {
-            state.dbError = t('statusHostMissing');
-            render();
-            return;
+      ensureHostLoaded(function (okHost) {
+        if (!okHost) {
+          render();
+          return;
+        }
+        hostCall('loadPrefs', [], function (res) {
+          var loaded = false;
+          if (res && res.ok && res.data && typeof res.data.json === 'string' && res.data.json) {
+            try { applyPrefs(JSON.parse(res.data.json), true); loaded = true; } catch (e) { loaded = false; }
           }
-          hostCall('loadPrefs', [], function (res) {
-            var loaded = false;
-            if (res && res.ok && res.data && typeof res.data.json === 'string' && res.data.json) {
-              try { applyPrefs(JSON.parse(res.data.json), true); loaded = true; } catch (e) { loaded = false; }
-            }
-            /* The shell localStorage mirrors the real settings (they are
-               changed in the panel): sync the cache so the page does not send
-               the shell a stale position. Only when the round trip actually
-               succeeded — persisting the (possibly default) localStorage
-               state after a failed loadPrefs would clobber the user's saved
-               settings (e.g. position); the shell re-reads prefs.json on
-               every show anyway. */
-            if (state.shell) {
-              if (loaded) {
-                persistPrefs();
-                if (EFBridge.position) EFBridge.position(state.position);
-              }
-              applyWindowSize();
-            } else if (!loaded) {
+          /* The shell localStorage mirrors the real settings (they are
+             changed in the panel): sync the cache so the page does not send
+             the shell a stale position. Only when the round trip actually
+             succeeded — persisting the (possibly default) localStorage
+             state after a failed loadPrefs would clobber the user's saved
+             settings (e.g. position); the shell re-reads prefs.json on
+             every show anyway. */
+          if (state.shell) {
+            if (loaded) {
               persistPrefs();
+              if (EFBridge.position) EFBridge.position(state.position);
             }
-            loadDatabase();
-          });
+            applyWindowSize();
+          } else if (!loaded) {
+            persistPrefs();
+          }
+          loadDatabase();
         });
       });
     }
 
-    applyStaticTexts();
+    syncPlaceholder();
     render();
     applyWindowSize();
     focusSearch();

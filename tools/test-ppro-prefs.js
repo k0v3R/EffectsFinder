@@ -14,7 +14,9 @@
  *  - a corrupt or unreadable prefs.json is never overwritten (a transient
  *    failure must not wipe favs/recents);
  *  - a rename failure falls back to the old direct write of the same merged
- *    content.
+ *    content;
+ *  - ids embedding \u0001 keep their separator through the merge (the
+ *    EF_escapeJson escape fix for favorites/recents).
  * Run: node tools/test-ppro-prefs.js
  * Exit code: 0 — all tests passed, 1 — there are failures.
  */
@@ -25,18 +27,8 @@ var path = require('path');
 var srcPath = path.join(__dirname, '..', 'com.effectsfinder', 'jsx', 'ppro.jsx');
 var src = fs.readFileSync(srcPath, 'utf8').replace(/^\uFEFF/, '');
 
-var passed = 0;
-var failed = 0;
-
-function ok(cond, name, extra) {
-  if (cond) {
-    passed++;
-    console.log('  \u2713 ' + name);
-  } else {
-    failed++;
-    console.log('  \u2717 ' + name + (extra !== undefined ? ' \u2014 ' + extra : ''));
-  }
-}
+var lib = require('./test-lib.js');
+var ok = lib.ok;
 
 /* ---------- ExtendScript stubs (only what patchPrefs/loadPrefs touch) ---------- */
 
@@ -198,9 +190,23 @@ var u = prefsOf(wu);
 ok(u.favs[0] === 'Эффект "Х"' && u.favs[1] === 'A\\B' && u.favs[2] === 'Line\nBreak',
   'the values survive the ES3 serialize/parse round-trip', JSON.stringify(u.favs));
 
-console.log('');
-if (failed) {
-  console.log('FAILED: ' + failed + ', passed: ' + passed);
-  process.exit(1);
-}
-console.log('All tests passed: ' + passed);
+/* ---------- control-char round-trip (the favorites id separator) ---------- */
+
+/* Item ids embed \u0001 as the kind/name separator. EF_escapeJson used to
+   squash every code < 32 into a space, so each patchPrefs write turned
+   "vfx\u0001Warp Stabilizer" into the never-matching "vfx Warp Stabilizer"
+   and emptied favorites/recents in both modes. */
+console.log('control-char round-trip:');
+var wcc = makeWorld();
+var rcc = envelope(wcc.EFF.patchPrefs('{"favs":' + JSON.stringify(['vfx\u0001Warp Stabilizer', 'cmd\u0001Smart Bins']) + '}'));
+ok(rcc.ok === true, 'a patch whose ids embed \\u0001 saves', JSON.stringify(rcc));
+var rawCC = wcc.files[PREFS];
+ok(rawCC.indexOf('\\u0001') !== -1 && rawCC.indexOf('Warp Stabilizer') !== -1,
+  'the separator is serialized as a \\u0001 escape', rawCC);
+ok(rawCC.indexOf('vfx Warp Stabilizer') === -1,
+  'the separator is not squashed into a plain space', rawCC);
+var cc = prefsOf(wcc);
+ok(cc.favs[0] === 'vfx\u0001Warp Stabilizer' && cc.favs[1] === 'cmd\u0001Smart Bins',
+  'the ids survive the ES3 serialize/parse round-trip intact', JSON.stringify(cc.favs));
+
+lib.finish();

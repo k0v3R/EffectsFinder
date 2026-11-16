@@ -19,32 +19,18 @@ var path = require('path');
 var srcPath = path.join(__dirname, '..', 'com.effectsfinder', 'commands', 'Close Gaps.jsx');
 var src = fs.readFileSync(srcPath, 'utf8').replace(/^\uFEFF/, '');
 
-var TPS = 254016000000;
-
-var passed = 0;
-var failed = 0;
-
-function ok(cond, name, extra) {
-  if (cond) {
-    passed++;
-    console.log('  \u2713 ' + name);
-  } else {
-    failed++;
-    console.log('  \u2717 ' + name + (extra !== undefined ? ' \u2014 ' + extra : ''));
-  }
-}
+var lib = require('./test-lib.js');
+var ok = lib.ok;
+var TPS = lib.TPS;
 
 /* ---------- mock primitives (probed semantics) ---------- */
 
 function MockTime() {}
 /* the command builds `new Time()` and assigns .ticks — relative move reads ticks */
 
-function mkTime(ticks) { return { ticks: String(ticks), seconds: Number(ticks) / TPS }; }
+var mkTime = lib.TimeObj; /* {ticks, seconds} — the shape the live probe saw */
 
-function collection(arr) {
-  Object.defineProperty(arr, 'numItems', { get: function () { return arr.length; } });
-  return arr;
-}
+var collection = lib.mkCollection;
 
 function MockClip(name, startTicks, endTicks, opts) {
   opts = opts || {};
@@ -288,9 +274,4 @@ r = runCommand(makeApp(seq13));
 ok(r.ok === false && r.message.indexOf('unreadable spans') !== -1, 'an unreadable span skips the track', JSON.stringify(r));
 ok(seq13.videoTracks[0].clips[1].moveCalls === 0, 'the skipped track is not moved');
 
-console.log('');
-if (failed) {
-  console.log('FAILED: ' + failed + ', passed: ' + passed);
-  process.exit(1);
-}
-console.log('All tests passed: ' + passed);
+lib.finish();

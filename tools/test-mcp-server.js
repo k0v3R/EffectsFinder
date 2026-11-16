@@ -10,18 +10,8 @@
 
 var MCP = require('./mcp-server.js');
 
-var passed = 0;
-var failed = 0;
-
-function ok(cond, name, extra) {
-  if (cond) {
-    passed++;
-    console.log('  \u2713 ' + name);
-  } else {
-    failed++;
-    console.log('  \u2717 ' + name + (extra ? ' \u2014 ' + extra : ''));
-  }
-}
+var lib = require('./test-lib.js');
+var ok = lib.ok;
 
 /* ---------- mocks ---------- */
 
@@ -372,12 +362,7 @@ var rpcTests = (async function () {
 })();
 
 Promise.all([clientTests, rpcTests]).then(function () {
-  console.log('');
-  if (failed) {
-    console.log('FAILED: ' + failed + ', passed: ' + passed);
-    process.exit(1);
-  }
-  console.log('All tests passed: ' + passed);
+  lib.finish();
 }).catch(function (e) {
   console.log('TEST RUNNER ERROR: ' + (e && e.stack ? e.stack : e));
   process.exit(2);

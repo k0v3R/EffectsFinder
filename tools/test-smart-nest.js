@@ -30,7 +30,9 @@ var srcPath = path.join(__dirname, '..', 'com.effectsfinder', 'commands', 'Smart
 var src = fs.readFileSync(srcPath, 'utf8').replace(/^\uFEFF/, '');
 var runSmartNest = new Function('app', 'qe', 'EF_selectedClips', 'EF_frameSeconds', src);
 
-var TPS = 254016000000;
+var lib = require('./test-lib.js');
+var ok = lib.ok;
+var TPS = lib.TPS;
 var UNSET_TICKS = -400000 * TPS;
 
 /* Mirrors EF_frameSeconds (jsx/ppro.jsx) — Smart Nest computes its placed-item
@@ -40,19 +42,6 @@ function mockFrameSeconds(seq) {
   try { tb = Number(seq.timebase); } catch (eT) { tb = -1; }
   if (tb > 0) return tb / TPS;
   return 1 / 25;
-}
-
-var passed = 0;
-var failed = 0;
-
-function ok(cond, name, extra) {
-  if (cond) {
-    passed++;
-    console.log('  \u2713 ' + name);
-  } else {
-    failed++;
-    console.log('  \u2717 ' + name + (extra !== undefined ? ' \u2014 ' + extra : ''));
-  }
 }
 
 /* ---------- mock primitives ---------- */
@@ -65,14 +54,10 @@ function nextNodeId() {
   return h;
 }
 
-function TimeObj(ticks) {
-  return { ticks: String(ticks), seconds: ticks / TPS };
-}
+var TimeObj = lib.TimeObj;
 
 function collection() {
-  var arr = [];
-  Object.defineProperty(arr, 'numItems', { get: function () { return arr.length; } });
-  return arr;
+  return lib.mkCollection([]);
 }
 
 function setArr(arr, items) {
@@ -735,11 +720,4 @@ ok(sTol.audioTracks[1].clips.numItems === 1 && sTol.audioTracks[1].clips[0] === 
 
 /* ---------- summary ---------- */
 
-console.log('');
-if (failed === 0) {
-  console.log('All tests passed: ' + passed);
-  process.exit(0);
-} else {
-  console.log('passed: ' + passed + ', failed: ' + failed);
-  process.exit(1);
-}
+lib.finish();

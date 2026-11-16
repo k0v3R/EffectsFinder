@@ -49,6 +49,9 @@ function EF_hasOwn(obj, key) {
   return Object.prototype.hasOwnProperty.call(obj, key);
 }
 
+/* Control chars are escaped as \uXXXX, never squashed: item ids embed
+   \u0001 as the kind/name separator and must survive the patchPrefs
+   round trip (a space separator matches nothing on reload). */
 function EF_escapeJson(s) {
   s = String(s);
   var out = '';
@@ -60,7 +63,7 @@ function EF_escapeJson(s) {
     else if (ch === '\n') out += '\\n';
     else if (ch === '\r') out += '\\r';
     else if (ch === '\t') out += '\\t';
-    else if (code < 32) out += ' ';
+    else if (code < 32) out += '\\u' + ('000' + code.toString(16)).slice(-4);
     else out += ch;
   }
   return out;
@@ -184,22 +187,6 @@ function EF_commandsUserFolder() {
   return folder;
 }
 
-/*
- * Description of a command file = its first non-empty line when it is a //
- * comment ("// Smart Bins — sort project sources…"). Empty when the file does
- * not follow the convention.
- */
-function EF_commandDesc(text) {
-  var lines = String(text).split(/\r\n|\n|\r/);
-  for (var i = 0; i < lines.length; i++) {
-    var line = lines[i].replace(/^\s+/, '');
-    if (line.length === 0) continue;
-    if (line.indexOf('//') === 0) return line.substring(2).replace(/^\s+|\s+$/g, '');
-    return '';
-  }
-  return '';
-}
-
 /* Read a UTF-8 text file, strip the BOM; null when missing/unreadable. */
 function EF_readTextFile(path) {
   try {
@@ -217,11 +204,13 @@ function EF_readTextFile(path) {
 }
 
 /*
- * Collect command entries from one folder into out[] ({name, source, desc}).
- * seen{} dedupes across the two folders — the user folder is listed first,
- * so a user file with the same name overrides the built-in one.
+ * Collect command names from one folder into out[] ({name}). seen{} dedupes
+ * across the two folders — the user folder is listed first, so a user file
+ * with the same name overrides the built-in one. Filenames only: the file
+ * contents are never read here (the unrendered desc/source fields are gone —
+ * runCommand reads the one .jsx it actually runs).
  */
-function EF_collectCommands(folder, source, seen, out) {
+function EF_collectCommands(folder, seen, out) {
   if (!folder || !folder.exists) return;
   var files = EF_safeCall(function () { return folder.getFiles('*.jsx'); });
   if (!files) return;
@@ -231,8 +220,7 @@ function EF_collectCommands(folder, source, seen, out) {
     var name = File.decode(String(f.name)).replace(/\.jsx$/i, ''); /* File.name is the URI-encoded last path element in ExtendScript (a space comes back as "%20" — exposed by the "Smart Bins.jsx" rename), so decode it back */
     if (!name || EF_hasOwn(seen, name)) continue;
     seen[name] = true;
-    var text = EF_readTextFile(f.fsName);
-    out.push({ name: name, source: source, desc: text === null ? '' : EF_commandDesc(text) });
+    out.push({ name: name });
   }
 }
 
@@ -370,18 +358,6 @@ function EF_addTransition(qeClip, fx, atStart, durationFrames) {
 }
 
 /*
- * Default transition duration in FRAMES, read from the Premiere preferences
- * file (Documents/Adobe/Premiere Pro/<ver>/Profile-<name>/Adobe Premiere Pro
- * Prefs). The file is XML; the relevant keys:
- *   BE.Prefs.DefaultVideoTransitionDuration (+ ...DurationUnit, 0 = frames,
- *     1 = seconds — then the value is seconds);
- *   BE.Prefs.DefaultAudioTransitionDurationInFrames / ...InSeconds (+ ...Unit).
- * null — the file or the keys are unavailable. Note: Premiere flushes the
- * preferences file on exit, so a duration changed in Preferences may be
- * picked up after a restart.
- */
-
-/*
  * Session cache for EF_prefsTransitionFrames. Premiere flushes the
  * preferences file only on exit, so the value cannot change while the app
  * runs — re-reading and regex-parsing the XML on every apply would only
@@ -399,7 +375,24 @@ function EF_prefsTransitionFrames(wantAudio, fps) {
   return res;
 }
 
+/*
+ * Default transition duration in FRAMES, read from the Premiere preferences
+ * file (Documents/Adobe/Premiere Pro/<ver>/Profile-<name>/Adobe Premiere Pro
+ * Prefs). The file is XML; the relevant keys:
+ *   BE.Prefs.DefaultVideoTransitionDuration (+ ...DurationUnit, 0 = frames,
+ *     1 = seconds — then the value is seconds);
+ *   BE.Prefs.DefaultAudioTransitionDurationInFrames / ...InSeconds (+ ...Unit).
+ * null — the file or the keys are unavailable. Note: Premiere flushes the
+ * preferences file on exit, so a duration changed in Preferences may be
+ * picked up after a restart.
+ */
 function EF_prefsTransitionFramesRead(wantAudio, fps) {
+  /* Value of a single XML tag as a number, null when the tag is missing. */
+  function tagNum(key) {
+    var safeKey = key.replace(/\./g, '\\.');
+    var m2 = text.match(new RegExp('<' + safeKey + '>([-0-9.]+)</' + safeKey + '>'));
+    return m2 ? parseFloat(m2[1]) : null;
+  }
   try {
     var ppRoot = new Folder(Folder.myDocuments + '/Adobe/Premiere Pro');
     if (!ppRoot.exists) return null;
@@ -434,11 +427,6 @@ function EF_prefsTransitionFramesRead(wantAudio, fps) {
     if (!prefsFile.open('r')) return null;
     var text = prefsFile.read();
     prefsFile.close();
-    function tagNum(key) {
-      var safeKey = key.replace(/\./g, '\\.');
-      var m2 = text.match(new RegExp('<' + safeKey + '>([-0-9.]+)</' + safeKey + '>'));
-      return m2 ? parseFloat(m2[1]) : null;
-    }
     if (!wantAudio) {
       var vUnit = tagNum('BE.Prefs.DefaultVideoTransitionDurationUnit');
       var vInFrames = tagNum('BE.Prefs.DefaultVideoTransitionDurationInFrames');
@@ -679,7 +667,7 @@ function EF_applyTransitionAtCut(seq, qeSeq, fx, cut, tol, durationFrames, fps, 
       : qeSeq.getAudioTrackAt(cut.trackIndex);
     if (qeTrackCache) qeTrackCache[cacheKey] = qeTrack;
   }
-  if (!qeTrack) return { ok: false, unverified: false, reason: 'QE track not found.' };
+  if (!qeTrack) return { ok: false, unverified: false, durationMatched: null, reason: 'QE track not found.' };
 
   var qeClip = null;
   var atStart = false;
@@ -690,7 +678,7 @@ function EF_applyTransitionAtCut(seq, qeSeq, fx, cut, tol, durationFrames, fps, 
     qeClip = EF_qeClipAt(qeTrack, cut.leftClip.start.seconds, tol);
     atStart = false;
   }
-  if (!qeClip) return { ok: false, unverified: false, reason: 'QE clip not found at the edit point.' };
+  if (!qeClip) return { ok: false, unverified: false, durationMatched: null, reason: 'QE clip not found at the edit point.' };
 
   var hasAdd = false;
   try { hasAdd = typeof qeClip.addTransition === 'function'; } catch (eA) { hasAdd = false; }
@@ -1147,17 +1135,17 @@ $._EFF_ = {
    *   - built-in ones ship in <extension>/commands/;
    *   - user ones live in %APPDATA%\EffectsFinder\commands\ and override
    *     built-ins with the same name.
-   * A file's first non-empty // comment line is its description for the UI.
-   * listCommands re-reads both folders on every call (they are tiny).
+   * listCommands re-lists both folders on every call — filenames only, no
+   * file contents are read (the folders are tiny by file count).
    */
   listCommands: function () {
     try {
       var out = [];
       var seen = {};
-      EF_collectCommands(EF_commandsUserFolder(), 'user', seen, out);
+      EF_collectCommands(EF_commandsUserFolder(), seen, out);
       var extFolder = EF_extFolder();
       if (extFolder) {
-        EF_collectCommands(new Folder(extFolder + '/commands'), 'builtin', seen, out);
+        EF_collectCommands(new Folder(extFolder + '/commands'), seen, out);
       }
       out.sort(function (a, b) {
         var an = a.name.toLowerCase();
@@ -1235,14 +1223,14 @@ $._EFF_ = {
 
   /*
    * Apply an effect or a transition.
-   * kind: 'vfx' | 'afx' | 'vtr' | 'atr'. The atStart argument is ignored for
-   * transitions. Transitions with no clips selected go to the edit point(s)
-   * under the playhead on targeted tracks (native Ctrl+D behavior); with
-   * clips selected, a transition goes to every edit point the selection
-   * touches — the start and the end of each selected clip, deduped per
-   * track (the joint of two adjacent selected clips is one cut).
+   * kind: 'vfx' | 'afx' | 'vtr' | 'atr'. Transitions with no clips selected
+   * go to the edit point(s) under the playhead on targeted tracks (native
+   * Ctrl+D behavior); with clips selected, a transition goes to every edit
+   * point the selection touches — the start and the end of each selected
+   * clip, deduped per track (the joint of two adjacent selected clips is
+   * one cut).
    */
-  apply: function (kind, name, atStart) {
+  apply: function (kind, name) {
     try {
       var seq = app.project ? app.project.activeSequence : null;
       if (!seq) {
@@ -1288,8 +1276,7 @@ $._EFF_ = {
            selection touches — the start and the end of each selected clip,
            deduped per track (a block of N adjacent clips gets N+1 cuts: the
            head of the first + every joint + the tail of the last; a single
-           clip gets its start and its end). The atStart argument is not
-           used for transitions anymore. */
+           clip gets its start and its end). */
         var tol = EF_frameSeconds(seq) / 2;
         var cuts = EF_cutsFromSelection(seq, targets, tol);
         if (cuts.length === 0) {

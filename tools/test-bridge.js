@@ -21,18 +21,8 @@ var src = fs.readFileSync(
   path.join(__dirname, '..', 'com.effectsfinder', 'js', 'bridge.js'),
   'utf8').replace(/^\uFEFF/, '');
 
-var passed = 0;
-var failed = 0;
-
-function ok(cond, name, extra) {
-  if (cond) {
-    passed++;
-    console.log('  \u2713 ' + name);
-  } else {
-    failed++;
-    console.log('  \u2717 ' + name + (extra ? ' \u2014 ' + extra : ''));
-  }
-}
+var lib = require('./test-lib.js');
+var ok = lib.ok;
 
 /* ---------- fake window: manual timer clock + captured postMessage ---------- */
 
@@ -120,9 +110,4 @@ ok(results2.length === 1 && results2[0] === 'EvalScript error.',
 winC.emit({ type: 'evalResult', id: winC.chrome.webview.posted[0].id, result: 'late' });
 ok(results2.length === 1, 'a result arriving after the timeout is ignored');
 
-console.log('');
-if (failed) {
-  console.log('FAILED: ' + failed + ', passed: ' + passed);
-  process.exit(1);
-}
-console.log('All tests passed: ' + passed);
+lib.finish();

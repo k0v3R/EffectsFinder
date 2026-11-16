@@ -132,13 +132,8 @@ namespace EffectsFinder
                 }
                 catch (Exception ex)
                 {
+                    /* No message box (user rule: no popups anywhere) — shell.log only. */
                     Log(dataDir, "fatal: " + ex);
-                    MessageBox.Show(
-                        "Failed to start the Effects Finder window.\n\n" + ex.Message +
-                        "\n\nWhile the window is unavailable, use the panel: Window → Extensions → EffectsFinder.",
-                        "EffectsFinder",
-                        MessageBoxButtons.OK,
-                        MessageBoxIcon.Warning);
                 }
             }
         }
@@ -152,6 +147,9 @@ namespace EffectsFinder
 
         [DllImport("gdi32.dll", EntryPoint = "GetRegionData")]
         private static extern int GetRegionData(IntPtr region, int size, IntPtr buffer);
+
+        [DllImport("gdi32.dll")]
+        private static extern bool DeleteObject(IntPtr hObject); /* probe regions are ours to free */
 
         internal static void Log(string dataDir, string message)
         {            try
@@ -211,9 +209,9 @@ namespace EffectsFinder
                 catch (Exception ex) { lines.Add("screenshotError=" + ex.Message); }
 
                 /* Window read-back: rounding region and corner pixels. */
+                IntPtr probe = CreateRectRgn(10, 10, 110, 110);
                 try
                 {
-                    IntPtr probe = CreateRectRgn(10, 10, 110, 110);
                     int kind = GetWindowRgn(form.Handle, probe);
                     lines.Add("cornerPref=" + (form.DwmRounding ? "dwm-antialiased" : "gdi-region"));
                     lines.Add("regionKind=" + kind); /* with DWM rounding it is always 0, no region applied */
@@ -239,6 +237,7 @@ namespace EffectsFinder
                     }
                 }
                 catch (Exception ex) { lines.Add("regionError=" + ex.Message); }
+                finally { DeleteObject(probe); } /* the probe region stays ours (unlike the SetWindowRgn case) — free it */
                 try
                 {
                     string pngPath = Path.Combine(dataDir, "shell-selftest.png");
@@ -476,6 +475,9 @@ namespace EffectsFinder
         [DllImport("gdi32.dll", EntryPoint = "GetRegionData")]
         private static extern int GetRegionData(IntPtr region, int size, IntPtr buffer);
 
+        [DllImport("gdi32.dll")]
+        private static extern bool DeleteObject(IntPtr hObject); /* probe regions are ours to free */
+
         [DllImport("user32.dll")]
         private static extern bool GetWindowRect(IntPtr hWnd, out RECT rect);
 
@@ -517,6 +519,7 @@ namespace EffectsFinder
         private Point customLocation = new Point(int.MinValue, int.MinValue);
         private readonly System.Windows.Forms.Timer responseTimer;
         private readonly System.Windows.Forms.Timer watchdog;
+        private readonly System.Windows.Forms.Timer pidTimer; /* off-hook Premiere pid refresh */
         private readonly Dictionary<string, string> pending = new Dictionary<string, string>();
         private readonly Dictionary<string, DateTime> pendingSince = new Dictionary<string, DateTime>();
 
@@ -529,7 +532,6 @@ namespace EffectsFinder
         private bool hotkeyHeld; /* combo is held down — swallow autorepeat */
         private bool hotkey2Held; /* same for the command hotkey */
         private HashSet<uint> premierePids;
-        private DateTime premierePidsAt;
         internal bool WebViewReady;
         internal bool PageLoaded;
 
@@ -575,6 +577,15 @@ namespace EffectsFinder
             watchdog = new System.Windows.Forms.Timer { Interval = 15000 };
             watchdog.Tick += delegate { CheckAlive(); };
             watchdog.Start();
+
+            /* The Premiere pid set is refreshed off the hook, on the UI thread
+               (a WinForms timer tick is an ordinary message — it never runs
+               inside the keyboard hook callback), so the hook itself stays
+               fast no matter how long a process enumeration takes. */
+            pidTimer = new System.Windows.Forms.Timer { Interval = 2000 };
+            pidTimer.Tick += delegate { RefreshPremierePids(); };
+            RefreshPremierePids(); /* ready before the first combo press */
+            pidTimer.Start();
 
         }
 
@@ -712,16 +723,10 @@ webView.CoreWebView2.NavigationCompleted += delegate
             }
             catch (Exception ex)
             {
+                /* No message box (user rule: no popups anywhere) — shell.log only;
+                   the hotkey keeps working, the window just stays empty. */
                 WebViewReady = false;
                 Program.Log(dataDir, "WebView2 failed to initialize: " + ex.Message);
-                if (!selfTest)
-                {
-                    string text = "The search window is unavailable: Microsoft Edge WebView2 Runtime is missing.\n\n" +
-                                  "It is built into Windows 11; on some Windows 10 machines it must be installed " +
-                                  "(free, from Microsoft).\n\n" +
-                                  "Meanwhile use the panel: Window → Extensions → Effects Finder.";
-                    MessageBox.Show(text, "Effects Finder", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                }
             }
             finally
             {
@@ -753,6 +758,10 @@ webView.CoreWebView2.NavigationCompleted += delegate
         {
             try
             {
+                /* The zoom must be read before disposal — a disposed control may
+                   throw, and an abort here would leave the window with no WebView. */
+                double zoom = 1.0;
+                try { zoom = webView.ZoomFactor; } catch { /* keep the default */ }
                 try { Controls.Remove(webView); } catch { /* ignore */ }
                 try { webView.Dispose(); } catch { /* ignore */ }
                 WebViewReady = false;
@@ -761,7 +770,7 @@ webView.CoreWebView2.NavigationCompleted += delegate
                 var fresh = new WebView2();
                 fresh.Dock = DockStyle.Fill;
                 fresh.DefaultBackgroundColor = Color.FromArgb(25, 25, 25);
-                fresh.ZoomFactor = webView != null ? webView.ZoomFactor : 1.0;
+                fresh.ZoomFactor = zoom;
                 webView = fresh;
                 Controls.Add(webView);
 
@@ -961,27 +970,31 @@ webView.CoreWebView2.NavigationCompleted += delegate
                 lines.Add("clientSize=" + Size.Width + "x" + Size.Height);
 
                 IntPtr probe = CreateRectRgn(10, 10, 110, 110);
-                int kind = GetWindowRgn(Handle, probe);
-                lines.Add("regionKind=" + kind);
-                int regionSize = GetRegionData(probe, 0, IntPtr.Zero);
-                if (regionSize > 0)
+                try
                 {
-                    byte[] buffer = new byte[regionSize];
-                    IntPtr mem = Marshal.AllocHGlobal(regionSize);
-                    try
+                    int kind = GetWindowRgn(Handle, probe);
+                    lines.Add("regionKind=" + kind);
+                    int regionSize = GetRegionData(probe, 0, IntPtr.Zero);
+                    if (regionSize > 0)
                     {
-                        if (GetRegionData(probe, regionSize, mem) > 0)
+                        byte[] buffer = new byte[regionSize];
+                        IntPtr mem = Marshal.AllocHGlobal(regionSize);
+                        try
                         {
-                            Marshal.Copy(mem, buffer, 0, regionSize);
-                            int l = BitConverter.ToInt32(buffer, 16);
-                            int t = BitConverter.ToInt32(buffer, 20);
-                            int r = BitConverter.ToInt32(buffer, 24);
-                            int b = BitConverter.ToInt32(buffer, 28);
-                            lines.Add("regionBounds=" + l + "," + t + " " + r + "," + b);
+                            if (GetRegionData(probe, regionSize, mem) > 0)
+                            {
+                                Marshal.Copy(mem, buffer, 0, regionSize);
+                                int l = BitConverter.ToInt32(buffer, 16);
+                                int t = BitConverter.ToInt32(buffer, 20);
+                                int r = BitConverter.ToInt32(buffer, 24);
+                                int b = BitConverter.ToInt32(buffer, 28);
+                                lines.Add("regionBounds=" + l + "," + t + " " + r + "," + b);
+                            }
                         }
+                        finally { Marshal.FreeHGlobal(mem); }
                     }
-                    finally { Marshal.FreeHGlobal(mem); }
                 }
+                finally { DeleteObject(probe); } /* the probe region stays ours (unlike the SetWindowRgn case) — free it */
 
                 try
                 {
@@ -1462,26 +1475,30 @@ webView.CoreWebView2.NavigationCompleted += delegate
             return IsPremierePid(pid);
         }
 
-        /* Premiere pids are cached for 5 seconds: the hook runs on every keystroke. */
+        /* Premiere pids, refreshed OFF the hook (pidTimer every 2 s; CheckAlive
+           too): a process enumeration takes tens of ms, and running it inside
+           the LL keyboard callback risks exceeding LowLevelHooksTimeout —
+           Windows silently removes the hook then, and the hotkey dies until
+           the shell restarts. The hook only reads the ready set (staleness
+           is at most one timer period). */
+        private void RefreshPremierePids()
+        {
+            var found = new HashSet<uint>();
+            try
+            {
+                foreach (Process process in Process.GetProcessesByName("Adobe Premiere Pro"))
+                {
+                    found.Add((uint)process.Id);
+                    process.Dispose();
+                }
+            }
+            catch { /* ignore */ }
+            premierePids = found;
+        }
+
         private bool IsPremierePid(uint pid)
         {
-            DateTime now = DateTime.UtcNow;
-            if (premierePids == null || (now - premierePidsAt).TotalSeconds > 5)
-            {
-                var found = new HashSet<uint>();
-                try
-                {
-                    foreach (Process process in Process.GetProcessesByName("Adobe Premiere Pro"))
-                    {
-                        found.Add((uint)process.Id);
-                        process.Dispose();
-                    }
-                }
-                catch { /* ignore */ }
-                premierePids = found;
-                premierePidsAt = now;
-            }
-            return premierePids.Contains(pid);
+            return premierePids != null && premierePids.Contains(pid);
         }
 
         /* Exact modifier match, like RegisterHotKey: extra held modifiers mean
@@ -1566,7 +1583,10 @@ webView.CoreWebView2.NavigationCompleted += delegate
             if (selfTest) return;
             try
             {
-                if (Process.GetProcessesByName("Adobe Premiere Pro").Length == 0)
+                /* Reuse the shared refresh (it disposes every Process it
+                   creates; the old inline call leaked the array). */
+                RefreshPremierePids();
+                if (premierePids.Count == 0)
                 {
                     Program.Log(dataDir, "Premiere closed — exiting");
                     Application.Exit();
@@ -1595,6 +1615,7 @@ webView.CoreWebView2.NavigationCompleted += delegate
                 keyboardHook = IntPtr.Zero;
                 try { responseTimer.Stop(); responseTimer.Dispose(); } catch { /* ignore */ }
                 try { watchdog.Stop(); watchdog.Dispose(); } catch { /* ignore */ }
+                try { pidTimer.Stop(); pidTimer.Dispose(); } catch { /* ignore */ }
                 try { webView.Dispose(); } catch { /* ignore */ }
             }
             base.Dispose(disposing);

@@ -13,18 +13,8 @@ var srcPath = path.join(__dirname, '..', 'com.effectsfinder', 'commands', 'Auto 
 var src = fs.readFileSync(srcPath, 'utf8').replace(/^\uFEFF/, '');
 var runAutoBins = new Function('app', src);
 
-var passed = 0;
-var failed = 0;
-
-function ok(cond, name, extra) {
-  if (cond) {
-    passed++;
-    console.log('  \u2713 ' + name);
-  } else {
-    failed++;
-    console.log('  \u2717 ' + name + (extra !== undefined ? ' \u2014 ' + extra : ''));
-  }
-}
+var lib = require('./test-lib.js');
+var ok = lib.ok;
 
 /* ---------- minimal Premiere project mock ---------- */
 
@@ -32,9 +22,7 @@ var BIN = 2;
 var LEAF = 1;
 
 function collection() {
-  var arr = [];
-  Object.defineProperty(arr, 'numItems', { get: function () { return arr.length; } });
-  return arr;
+  return lib.mkCollection([]); /* numItems must be live on the same array */
 }
 
 function detach(item) {
@@ -291,10 +279,4 @@ ok(r7.counts.folders === 2, 'two numbered bins re-filed as folders', JSON.string
 /* ---------- summary ---------- */
 
 console.log('');
-if (failed === 0) {
-  console.log('All tests passed: ' + passed);
-  process.exit(0);
-} else {
-  console.log('passed: ' + passed + ', failed: ' + failed);
-  process.exit(1);
-}
+lib.finish();

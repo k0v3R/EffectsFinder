@@ -22,18 +22,8 @@ var path = require('path');
 var srcPath = path.join(__dirname, '..', 'com.effectsfinder', 'commands', 'Remove Effects.jsx');
 var src = fs.readFileSync(srcPath, 'utf8').replace(/^\uFEFF/, '');
 
-var passed = 0;
-var failed = 0;
-
-function ok(cond, name, extra) {
-  if (cond) {
-    passed++;
-    console.log('  \u2713 ' + name);
-  } else {
-    failed++;
-    console.log('  \u2717 ' + name + (extra !== undefined ? ' \u2014 ' + extra : ''));
-  }
-}
+var lib = require('./test-lib.js');
+var ok = lib.ok;
 
 /* ---------- mock primitives (probed semantics) ---------- */
 
@@ -42,7 +32,7 @@ function ok(cond, name, extra) {
    (no audio clip existed in the probe project); the command reports what it
    sees either way. */
 var FIXED = { 'AE.ADBE Opacity': true, 'AE.ADBE Motion': true, 'ADBE Audio Volume': true };
-var TPS = 254016000000;
+var TPS = lib.TPS;
 var autoStartSec = 0; /* clips without an explicit start get distinct positions */
 
 /* Mirrors EF_frameSeconds (jsx/ppro.jsx) — the command computes its QE
@@ -54,10 +44,7 @@ function mockFrameSeconds(seq) {
   return 1 / 25;
 }
 
-function collection(arr) {
-  Object.defineProperty(arr, 'numItems', { get: function () { return arr.length; } });
-  return arr;
-}
+var collection = lib.mkCollection;
 
 function MockComponent(matchName) {
   this.matchName = matchName;
@@ -349,9 +336,4 @@ var seq11 = new MockSeq([new MockTrack([noop], {})], [new MockTrack([], {})]);
 r = runCommand(makeApp(seq11, makeQe(seq11)), makeQe(seq11));
 ok(r.ok === false && r.message.indexOf('nothing removed') !== -1, 'a silent no-op removal reports honestly', JSON.stringify(r));
 
-console.log('');
-if (failed) {
-  console.log('FAILED: ' + failed + ', passed: ' + passed);
-  process.exit(1);
-}
-console.log('All tests passed: ' + passed);
+lib.finish();

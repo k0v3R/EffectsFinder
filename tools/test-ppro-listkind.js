@@ -30,18 +30,8 @@ var path = require('path');
 var srcPath = path.join(__dirname, '..', 'com.effectsfinder', 'jsx', 'ppro.jsx');
 var src = fs.readFileSync(srcPath, 'utf8').replace(/^\uFEFF/, '');
 
-var passed = 0;
-var failed = 0;
-
-function ok(cond, name, extra) {
-  if (cond) {
-    passed++;
-    console.log('  \u2713 ' + name);
-  } else {
-    failed++;
-    console.log('  \u2717 ' + name + (extra !== undefined ? ' \u2014 ' + extra : ''));
-  }
-}
+var lib = require('./test-lib.js');
+var ok = lib.ok;
 
 /* ---------- Premiere stubs (only what listKind/getDatabase touch) ---------- */
 
@@ -276,9 +266,4 @@ var rr = parse(wr.EFF.resetCache());
 ok(rr.ok === true && rr.data.cleared === true, 'resetCache answers ok', JSON.stringify(rr));
 ok(wr.files[wr.dataDir + '/db-vfx.json'] === undefined && wr.files[wr.dataDir + '/db-app-vfx.txt'] === undefined && wr.files[wr.dataDir + '/db-app.txt'] === undefined, 'resetCache clears kind files, per-kind stamps and the legacy stamp');
 
-console.log('');
-if (failed) {
-  console.log('FAILED: ' + failed + ', passed: ' + passed);
-  process.exit(1);
-}
-console.log('All tests passed: ' + passed);
+lib.finish();

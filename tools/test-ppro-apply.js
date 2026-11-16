@@ -26,18 +26,8 @@ var path = require('path');
 var srcPath = path.join(__dirname, '..', 'com.effectsfinder', 'jsx', 'ppro.jsx');
 var src = fs.readFileSync(srcPath, 'utf8').replace(/^\uFEFF/, '');
 
-var passed = 0;
-var failed = 0;
-
-function ok(cond, name, extra) {
-  if (cond) {
-    passed++;
-    console.log('  \u2713 ' + name);
-  } else {
-    failed++;
-    console.log('  \u2717 ' + name + (extra !== undefined ? ' \u2014 ' + extra : ''));
-  }
-}
+var lib = require('./test-lib.js');
+var ok = lib.ok;
 
 function parse(reply) {
   return JSON.parse(reply);
@@ -496,9 +486,4 @@ var rafx = parse(makeWorld({
 ok(rafx.ok === true && rafx.data.applied === 1 && rafx.data.skippedByType === 1 && rafx.data.mode === 'clips',
   'audio effects filter the selection by media kind and report skippedByType', JSON.stringify(rafx.data));
 
-console.log('');
-if (failed) {
-  console.log('FAILED: ' + failed + ', passed: ' + passed);
-  process.exit(1);
-}
-console.log('All tests passed: ' + passed);
+lib.finish();

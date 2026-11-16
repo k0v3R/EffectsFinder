@@ -17,12 +17,9 @@ const ROOT = path.resolve(__dirname, '..');
 const EXE = path.join(ROOT, 'dist', 'EffectsFinder-Plugin.exe');
 const SRC = path.join(ROOT, 'com.effectsfinder');
 
-let failures = 0;
-
-function ok(cond, msg) {
-  if (cond) { console.log('  ok  ' + msg); }
-  else { failures++; console.log('  FAIL ' + msg); }
-}
+/* Shared harness (tools/test-lib.js) — the ✓/✗ output and the counters. */
+const lib = require('./test-lib.js');
+const ok = lib.ok;
 
 function run(args) {
   try {
@@ -144,8 +141,7 @@ function main() {
   console.log('[8] unknown argument');
   ok(run(['--bogus']) === 2, 'exit 2');
 
-  console.log(failures === 0 ? '\nALL PASS' : '\n' + failures + ' FAILURES');
-  process.exit(failures === 0 ? 0 : 1);
+  lib.finish();
 }
 
 main();

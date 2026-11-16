@@ -31,24 +31,11 @@ var srcPath = path.join(__dirname, '..', 'com.effectsfinder', 'commands', 'Unnes
 var src = fs.readFileSync(srcPath, 'utf8').replace(/^\uFEFF/, '');
 var runUnnest = new Function('app', 'qe', 'EF_selectedClips', src);
 
-var TPS = 254016000000;
-
-var passed = 0;
-var failed = 0;
-
-function ok(cond, name, extra) {
-  if (cond) {
-    passed++;
-    console.log('  \u2713 ' + name);
-  } else {
-    failed++;
-    console.log('  \u2717 ' + name + (extra !== undefined ? ' \u2014 ' + extra : ''));
-  }
-}
-function eq(a, b, name) {
-  ok(a === b, name, 'got ' + JSON.stringify(a) + ', want ' + JSON.stringify(b));
-}
-function ticksOfSec(s) { return Math.round(s * TPS); }
+var lib = require('./test-lib.js');
+var ok = lib.ok;
+var eq = lib.eq;
+var TPS = lib.TPS;
+var ticksOfSec = lib.ticksOfSec;
 
 /* ---------- mock primitives ---------- */
 
@@ -60,16 +47,9 @@ function nextNodeId() {
   return h;
 }
 
-function TimeObj(ticks) {
-  return { ticks: String(ticks), seconds: Number(ticks) / TPS };
-}
+var TimeObj = lib.TimeObj;
 
-function mkCollection(arr) {
-  Object.defineProperty(arr, 'numItems', { get: function () { return arr.length; } });
-  Object.defineProperty(arr, 'numTracks', { get: function () { return arr.length; } });
-  Object.defineProperty(arr, 'numSequences', { get: function () { return arr.length; } });
-  return arr;
-}
+var mkCollection = lib.mkCollection;
 
 /* MockProjectItem: footage ('video' | 'av' | 'audio') or a sequence item. */
 function MockProjectItem(name, opts) {
@@ -576,5 +556,4 @@ console.log('Unnest command tests (mock mirrors the probed 26.2.2 facts)');
 })();
 
 console.log('');
-console.log('passed: ' + passed + ', failed: ' + failed);
-if (failed > 0) process.exit(1);
+lib.finish();

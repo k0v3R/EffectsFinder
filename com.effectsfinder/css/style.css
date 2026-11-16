@@ -19,9 +19,6 @@
   --dim: #8a8a8a;
   --faint: #6a6a6a;
   --err: #f14c4c;
-  --ok: #3fb950;
-  --busy: #d9b25c;
-  --demo: #b08ad0;
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -180,22 +177,6 @@ body.shell #app.typing #clearInputBtn { display: inline-flex; }
   font-size: 12px;
 }
 .dim { opacity: 0.7; }
-
-/* ---------- status message (panel only, hidden in the window) ---------- */
-
-.status {
-  flex: none;
-  padding: 4px 8px;
-  font-size: 10.5px;
-  color: var(--dim);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  border-top: 1px solid #333;
-}
-.status.ok { color: var(--ok); }
-.status.err { color: var(--err); }
-.status.busy { color: var(--busy); }
 
 /* ---------- shell window (WebView2) ---------- */
 

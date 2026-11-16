@@ -76,7 +76,13 @@
     var literal = '';
     for (var i = 0; i < args.length; i++) {
       if (i) literal += ',';
-      literal += JSON.stringify(args[i] === undefined ? null : args[i]);
+      /* JSON.stringify leaves U+2028/U+2029 raw (they are valid JSON), but the
+         ExtendScript (ES3) parser treats them as line terminators inside
+         string literals — a name with either would break the call with
+         "EvalScript error.". Escape them. */
+      literal += JSON.stringify(args[i] === undefined ? null : args[i])
+        .replace(/\u2028/g, '\\u2028')
+        .replace(/\u2029/g, '\\u2029');
     }
     api.evalScript('$._EFF_.' + name + '(' + literal + ')', function (res) {
       cb(parseHostResult(res));
@@ -169,11 +175,6 @@
       if (isShell) post({ type: 'position', mode: String(mode) });
     },
 
-    /* Start resizing the window by its corner (shell only). */
-    resize: function () {
-      if (isShell) post({ type: 'resize' });
-    },
-
     /* Request window height: search bar ↔ expanded list ↔ settings. */
     size: function (width, height) {
       if (isShell) post({ type: 'size', w: String(Math.round(width)), h: String(Math.round(height)) });
@@ -184,13 +185,7 @@
       if (isShell) post({ type: 'zoom', factor: String(factor) });
     },
 
-    /* New key combo: modifiers (WinAPI bits), virtual key code, label. */
-    setHotkey: function (mods, vk, label) {
-      if (isShell) post({ type: 'hotkey', mods: String(mods), vk: String(vk), label: String(label) });
-    },
-
-
-    /* Messages the window handles: hello, hotkeyResult. */
+    /* Messages the window handles: shown, hidden. */
     onMessage: function (handler) {
       extraHandler = handler;
     },

@@ -43,8 +43,8 @@ $ExtId      = 'com.effectsfinder'
 $DataDir    = Join-Path $AppDataRoaming 'EffectsFinder'
 $CepRoots   = @(
     (Join-Path $AppDataRoaming 'Adobe\CEP\extensions'),
-    'C:\Program Files\Common Files\Adobe\CEP\extensions',
-    'C:\Program Files (x86)\Common Files\Adobe\CEP\extensions'
+    (Join-Path ([Environment]::GetFolderPath([Environment+SpecialFolder]::CommonProgramFiles)) 'Adobe\CEP\extensions'),
+    (Join-Path ([Environment]::GetFolderPath([Environment+SpecialFolder]::CommonProgramFilesX86)) 'Adobe\CEP\extensions')
 )
 $CepCache   = Join-Path $env:TEMP 'cep_cache'
 $MediaCache = Join-Path $AppDataRoaming 'Adobe\Common\Media Cache Files'
@@ -187,8 +187,16 @@ if ($PremiereWasRunning) {
         $dirtyFound = $true
         $hits = ([regex]::Matches($text, '<string>CsxsTabcom\.effectsfinder\.[^<]*</string>')).Count
         if ($PSCmdlet.ShouldProcess($layout.FullName, ("Remove {0} Effects Finder tab entr{1}" -f $hits, ($(if ($hits -eq 1) { 'y' } else { 'ies' }))))) {
-            $clean = $text -replace '<string>CsxsTabcom\.effectsfinder\.[^<]*</string>\r?\n', ''
-            [void]([System.Xml.XmlDocument]$clean)   # fail loudly if the XML would break
+            # (\r?\n|\s*$): the entry usually ends with its newline, but at the
+            # end of the file it may be followed only by a tab (or nothing) —
+            # the old \r?\n-only pattern let such an entry survive.
+            $clean = $text -replace '<string>CsxsTabcom\.effectsfinder\.[^<]*</string>(\r?\n|\s*$)', ''
+            try {
+                [void]([System.Xml.XmlDocument]$clean)   # fail loudly if the XML would break
+            } catch {
+                Write-Host ("FAILED: cleaned XML does not parse, layout kept as is: {0}  ({1})" -f $layout.FullName, $_.Exception.Message) -ForegroundColor Red
+                continue   # $ErrorActionPreference is 'Continue' — an unchecked cast would not stop the script
+            }
             $enc = New-Object System.Text.UTF8Encoding($hadBom)
             [IO.File]::WriteAllText($layout.FullName, $clean, $enc)
             Write-Host ("Cleaned {0} tab entr{1} from: {2}" -f $hits, ($(if ($hits -eq 1) { 'y' } else { 'ies' })), $layout.FullName)

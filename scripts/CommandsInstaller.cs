@@ -23,8 +23,8 @@
 // DPI-aware (PerMonitorV2 manifest), all pixel constants go through Ds.S().
 //
 // Usage:  double-click — GUI
-//         EffectsFinder-Commands-<ver>.exe --install            console install
-//         EffectsFinder-Commands-<ver>.exe --uninstall          console remove
+//         EffectsFinder-Commands.exe --install            console install
+//         EffectsFinder-Commands.exe --uninstall          console remove
 //         --data <folder>   install into a custom data folder (testing/support)
 
 using System;

@@ -1,5 +1,117 @@
 # EffectsFinder — handoff: the plugin (current state)
 
+> **2026-11-16 (4).** Favorites/recents regression fixed (UNCOMMITTED; no
+> version changes; installed via uninstall.ps1 + install.ps1, sha256-verified
+> — Premiere restart still needed for the jsx change). Since `ba92e88`
+> (patchPrefs host-side merge) all four id lists (favs/recents × effects/
+> commands) silently emptied: item ids embed `\u0001` (idOf) as the kind/name
+> separator, but `EF_escapeJson` (ppro.jsx) squashed every code < 32 into a
+> space, so each patchPrefs write turned "vfx\u0001Warp Stabilizer" into the
+> never-matching "vfx Warp Stabilizer" (the live prefs.json held exactly
+> that, with duplicates from repeated clicks; `savePrefs` was always safe —
+> it writes the client JSON verbatim, only the reserializing merge broke
+> it). Fix: EF_escapeJson escapes control chars as \uXXXX now, and ids are
+> repaired on read — new `EFSearch.normalizeId` (search.js) restores the
+> separator in legacy "kind Name" ids, `applyIdList` (main.js) normalizes +
+> dedupes every list from every source (prefs.json and the localStorage
+> mirror), and the next persistPrefs writes the healed ids back. Verified:
+> 16/17 suites green (plugin-installer = known no-exe fail; test-ppro-prefs
+> +4 — \u0001 survives the patchPrefs round-trip; test-search +6 —
+> normalizeId cases), mock-browser E2E with the exact corrupted live data
+> seeded: all four lists self-heal (4 dupes → one "Warp Stabilizer" etc.),
+> a fresh star persists across reload as "vfx\u0001Sharpen".
+
+> **2026-11-16 (3).** "No text anywhere" sweep (UNCOMMITTED). The user restated
+> §7.9 as absolute after seeing the browser demo: the demo-mode status plate
+> ("✓ … applied…") is gone COMPLETELY, not just suppressed in shell mode.
+> Removed: `#status` (index.html), the `.status` CSS (+ the now-unused
+> `--ok`/`--busy`/`--demo` vars; `--err` stays — panel's hotkey-field border),
+> `setStatus()` and all 10 call sites in main.js (apply/busy/error/favorites/
+> loading/diag — the flows themselves are unchanged, only the text output is
+> gone), and 30 strings.js keys (18 status ones incl. `yes`/`no`/`favAdded`/
+> `favRemoved`, plus 12 already-dead: nine `note*`, `searchMode`, `searchQuick`,
+> `searchStrict`). `?diag` stays as a hidden hook but is silent now — one line
+> into shell.log via EFBridge.log. BOTH MessageBox popups removed from
+> EffectsFinderShell.cs (fatal startup catch; WebView2-runtime-missing catch) —
+> shell.log only, per the rule. NOT touched (explicitly left as is): in-field
+> texts (search placeholders, "Press a key combination…"/"Use Ctrl, Alt,
+> Shift or Win." in the panel hotkey fields — the approved replacement for
+> notifications), list empty states ("Nothing found" etc. — list content, not
+> messages), installer GUIs (separate approved design), `document.title`,
+> log files, ppro.jsx `EF_err` strings (returned data, never rendered).
+> tools/test-strings.js updated (the param-substitution assert now uses
+> `badResponse`; the favAdded/favRemoved/yes/no dynamic-used list is gone).
+> Verified: suites 16/17 green (plugin-installer = known no-exe fail),
+> shell rebuilt (build-hotkey.ps1) + `--selftest` green, mock-browser: apply/
+> favorites/command-run/?diag produce ZERO visible text, no `#status` node.
+
+> **2026-11-16 (2).** Audit §4 "мелочи" batch, 16 items (UNCOMMITTED; no
+> version changes). Dead code removed: `EFBridge.resize()`/`setHotkey()`
+> (bridge.js; the shell has no "resize" receiver anyway), the empty `'hello'`
+> branch in main.js onMessage, the write-only `state.dbError` (with the
+> `statusHostMissing` key — its only consumer), the unreachable
+> non-shell/non-mock CEP branch in main.js (`state.mock = !state.shell` now;
+> `evalHost` and the `setExtensionPersistent` eval deleted — panel.html's
+> real CEP transport in bridge.js is untouched), the passthrough
+> `applyStaticTexts()` (callers use `syncPlaceholder()` directly), unused
+> `appName`/`notSetHotkey` strings. Command items are `{k:'cmd', n}` now:
+> `desc`/`source` dropped from the protocol everywhere (main.js item build +
+> mock, ppro.jsx `EF_collectCommands`/`listCommands`, mock-host,
+> test-commands) — `EF_commandDesc` deleted and `listCommands` no longer
+> reads any .jsx contents (≈126 KB of reads per call gone). main.js
+> `applyDb`/`applyPartial` merged into one `applyItems(rawItems)`; the
+> vestigial `atStart` argument removed on BOTH sides (`applyEntry()` +
+> `apply(kind, name)`; Shift+Enter unchanged — the host always ignored it).
+> ppro.jsx: `tagNum` hoisted out of the try block, the orphaned
+> prefs-duration comment moved onto `EF_prefsTransitionFramesRead`, the two
+> early `EF_applyTransitionAtCut` returns carry `durationMatched: null`.
+> bridge.js `hostCall` escapes U+2028/U+2029 after JSON.stringify (the ES3
+> parser rejects them inside string literals). Shell.cs:
+> `Process.GetProcessesByName` is OUT of the LL keyboard hook — a 2 s
+> `pidTimer` + `RefreshPremierePids()` (initial refresh at startup;
+> `CheckAlive` reuses it) keep the pid set ready, the hook only reads it
+> (LowLevelHooksTimeout risk gone; the undisposed CheckAlive enumeration
+> replaced), and both probe regions are freed with `DeleteObject` (new
+> externs in Program and ShellForm). uninstall-complete.ps1: machine CEP
+> roots via `GetFolderPath(CommonProgramFiles[X86])` instead of hardcoded
+> `C:\` paths; the layout-cleanup regex is `(\r?\n|\s*$)` — an entry at EOF
+> (tab, no trailing newline) is removed too; the XML cast is enforced with
+> try/catch + continue (EAP stays 'Continue'). CommandsInstaller.cs: stale
+> `<ver>` usage comment fixed. mcp-server.js: the machine-specific node path
+> in the header is generic now. NEW `tools/test-lib.js` — shared
+> ok/eq/TPS/ticksOfSec/TimeObj/mkCollection/finish; all 17 suites converted
+> off their copy-pasted harness (specialized mocks stay per-suite;
+> mkCollection getters are configurable so MockSeq can refine numTracks).
+> Verified 2026-11-16: node --check clean on all changed JS; 16/17 suites
+> green (plugin-installer = known no-exe fail); PowerShell parse + regex /
+> cast / GetFolderPath spot checks pass; `build-hotkey.ps1` rebuilt the
+> runtime exes (they embed this fix; installer exes untouched) and
+> `--selftest` is green (visible/webviewReady/loaded True, the region probe
+> logs no regionError); mock-browser smoke over HTTP: search, apply,
+> `` ` ``+all command list, command run — zero uncaught errors. Not
+> installed — `install.ps1` re-run on request.
+
+> **2026-11-16.** Two review findings fixed (UNCOMMITTED; no version/manifest
+> changes — `?v=087` stays per user decision). (1) `EffectsFinderShell.cs`
+> `RecreateWebView`: the zoom factor is now captured BEFORE `webView.Dispose()`
+> (reading it from the disposed control could throw, abort the gray-square
+> recovery mid-way and leave the window with no WebView at all); the dead
+> `webView != null` check removed (the field is ctor-assigned). (2)
+> `com.effectsfinder/js/main.js`: every `EFCommands.*` dereference is now
+> guarded with `window.EFCommands &&` — renderCommands rest/show-all
+> (former :467/:473), the listCommands callback (:529→531) and the input
+> paste-fallback (:1002→1004). The unguarded input-handler deref actually
+> fired on EVERY keystroke in search mode, not just the backquote path —
+> with commands.js not loaded the window now degrades to the raw query
+> instead of TypeErrors. Verified 2026-11-16: 16/17 suites green
+> (plugin-installer = known no-exe fail); shell rebuilt via
+> `build-hotkey.ps1` (the exe in `com.effectsfinder\hotkey\` now embeds
+> 0.8.7 + this fix; the installer exes are untouched) + `--selftest` green
+> (visible/ready/loaded True); mock-browser pass with `window.EFCommands`
+> deleted: search typing, synthetic backquote keydown → "Search
+> commands…", Smart Bins renders — zero uncaught errors. Not installed —
+> `install.ps1` re-run on request.
+
 > **2026-11-15.** Version bump **0.8.6 → 0.8.7** (explicit user request)
 > after the settings-panel restyle session. Applied to every §6 location:
 > `CSXS/manifest.xml` (`ExtensionBundleVersion` + both extension `Version`
@@ -554,18 +666,19 @@ also had a Commands On/Off toggle — pref `commands` default true, panel block
   "all" through `EFSearch.toEnLayout`, like the search itself).
 * `js/main.js`: `render()` branches to `renderCommands()` on a command query —
   **before** the "no database" guard, so commands work even if the effects
-  list failed to load. Commands render as pseudo-items `{k:'cmd', n, desc}`
+  list failed to load. Commands render as pseudo-items `{k:'cmd', n}`
   through the normal search engine (kind filter `{cmd:true}`), so
   layout/initials tolerance works for free; the header uses the `group_cmd`
   string (strings.js). Command rows are **names only** — no favorite star, no
-  description line (removed by user request 2026-11-06; the host still parses
-  the first `//` line into `desc`, the UI just ignores it) — and commands are
-  never written to favorites/recents.
+  description line (removed by user request 2026-11-06) — and commands are
+  never written to favorites/recents. The unrendered `desc`/`source` fields
+  are gone from the protocol as well (2026-11-16): `listCommands` returns
+  filenames only and never reads the .jsx contents.
 * **No command result is rendered anywhere** (user decision 2026-11-06, §7
   rule 9): `runCommand(item)` → `hostCall('runCommand', [name])`; success
-  hides the window (like apply — `setStatus` returns early under `body.shell`
-  anyway), failure keeps it open with the query intact (demo/browser mode
-  included); `runCommand` sets no status at all. Commands still return
+  hides the window (like apply — the status plate itself is gone entirely
+  since 2026-11-16, demo mode included), failure keeps it open with the query
+  intact; `runCommand` sets no status at all. Commands still return
   `{ok, message}` per the contract — the reply data is just never rendered;
   the unused keys `statusCommandRun`/`statusCommandDone`/`statusCommandDoneNone`
   are gone.
@@ -583,9 +696,10 @@ also had a Commands On/Off toggle — pref `commands` default true, panel block
   list, in the recents sub-mode — the recents. Ordinary effect search is
   untouched: there `all` is just a query (mock check 2026-11-08: 0 of the
   mock effects match, no list dump).
-* **Host** (`jsx/ppro.jsx`): `listCommands()` reads `<ext>/commands/*.jsx` +
+* **Host** (`jsx/ppro.jsx`): `listCommands()` lists `<ext>/commands/*.jsx` +
   `%APPDATA%\EffectsFinder\commands\*.jsx` (created on demand; user overrides
-  built-in by name). `runCommand(name)` reads the file (user first), strips
+  built-in by name; filenames only — the .jsx contents are never read here,
+  2026-11-16). `runCommand(name)` reads the file (user first), strips
   the BOM, wraps the body in `(function(){ … })()` and `eval`s it — the body
   may use `return`; the result is normalized to `{ok, message}` per contract.
   Names with path separators/invalid Windows chars are rejected; only these
@@ -765,7 +879,8 @@ Gaps, §2.12 Remove Effects, §2.14 Unnest, §2.15 commands-pack installer exe.
     `sendCommand` gained a per-call `timeoutMs` override. mcp-server tests
     47 → **52/52**.
 * Connecting the server to an MCP client (ZCode/Claude Desktop), on request:
-  point it at the Photoshop-bundled node (node is not on PATH):
+  point it at an Adobe-bundled node.exe (node is not on PATH; the concrete
+  path below is one machine's example — adjust it to your install):
 
   ```json
   {
@@ -1073,6 +1188,11 @@ gitignored — see `.gitignore`). Zip backups are superseded by commits.
    unprompted.
    The same applies to docs and messages: no explanatory text beyond what was
    asked for.
+   2026-11-16: the rule is now ABSOLUTE ("нигде, абсолютно, во всём проекте") —
+   the demo-mode status plate and both shell MessageBox popups were removed
+   this day; native failures go to shell.log only. The only surviving texts
+   are functional UI (in-field placeholders/hints, list content, panel
+   labels) and the installer GUIs' approved one-line status.
 
 ## 8. Open items
 
@@ -1090,7 +1210,7 @@ gitignored — see `.gitignore`). Zip backups are superseded by commits.
   saving through the panel, cmd favs/recents in the live window**. Plus the
   still-pending 0.8.2 items: window position (cursor/center/custom), the
   transition semantics (all cut points of the selection), apply latency
-  after the performance fixes, the UI statuses. The manual checklist is in
+  after the performance fixes. The manual checklist is in
   README.md. Premiere Pro 26.2.2 IS installed on this machine and the 0.8.5
   extension is installed (user location; `install.ps1` re-run 2026-11-07 —
   kill the running `EffectsFinderShell.exe` first, it holds the mutex and

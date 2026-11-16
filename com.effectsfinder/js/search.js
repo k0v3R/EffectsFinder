@@ -61,6 +61,17 @@
 
   function idOf(item) { return item.k + SEP + item.n; }
 
+  /* Repair ids written by the pre-fix EF_escapeJson, which squashed the
+     \u0001 separator into a plain space ("vfx Warp Stabilizer"): restore
+     the separator so the id matches its item again. Already-correct ids
+     and strings that are not kind + name pass through untouched. */
+  function normalizeId(id) {
+    var s = String(id);
+    if (s.indexOf(SEP) >= 0) return s;
+    var m = /^(vfx|afx|vtr|atr|cmd) (.+)$/.exec(s);
+    return m ? m[1] + SEP + m[2] : s;
+  }
+
   /* Normalization with a "normalized index → original index" map. */
   function normalizeWithMap(s) {
     var text = '';
@@ -367,6 +378,7 @@
 
   return {
     idOf: idOf,
+    normalizeId: normalizeId,
     normalize: normalize,
     normalizeWithMap: normalizeWithMap,
     toEnLayout: toEnLayout,

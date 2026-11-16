@@ -21,7 +21,8 @@
  * Guards (adopted from IsaiahDupree/premiere-pro-mcp): 500 KB script cap and a
  * System.callSystem block; a 30 s response timeout with a structured error.
  *
- * Run:  "C:\Program Files\Adobe\Adobe Photoshop 2026\node.exe" tools\mcp-server.js
+ * Run:  with a node.exe bundled with an Adobe app (it is not on PATH), e.g.:
+ *       "<Adobe app folder>\node.exe" tools\mcp-server.js
  * Env:  EF_BRIDGE_DIR (override the bridge folder), EF_TIMEOUT_MS (default 30000).
  * The server never writes to stdout except MCP responses; logs go to stderr.
  */

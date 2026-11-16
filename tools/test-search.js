@@ -10,18 +10,8 @@
 
 var EFSearch = require('../com.effectsfinder/js/search.js');
 
-var passed = 0;
-var failed = 0;
-
-function ok(cond, name, extra) {
-  if (cond) {
-    passed++;
-    console.log('  \u2713 ' + name);
-  } else {
-    failed++;
-    console.log('  \u2717 ' + name + (extra ? ' \u2014 ' + extra : ''));
-  }
-}
+var lib = require('./test-lib.js');
+var ok = lib.ok;
 
 function names(results) {
   return results.map(function (r) { return r.item.n; });
@@ -62,6 +52,14 @@ ok(EFSearch.normalize('') === '', 'empty string');
 
 console.log('idOf:');
 ok(EFSearch.idOf({ k: 'vfx', n: 'X' }) === 'vfx\u0001X', 'id = kind + \\u0001 + name');
+
+console.log('normalizeId (ids corrupted by the pre-fix EF_escapeJson):');
+ok(EFSearch.normalizeId('vfx Warp Stabilizer') === 'vfx\u0001Warp Stabilizer', 'space after the kind becomes the separator');
+ok(EFSearch.normalizeId('cmd Smart Bins') === 'cmd\u0001Smart Bins', 'command ids repair the same way');
+ok(EFSearch.normalizeId('vfx\u0001Warp Stabilizer') === 'vfx\u0001Warp Stabilizer', 'a correct id passes through untouched');
+ok(EFSearch.normalizeId('cmd cmd Run') === 'cmd\u0001cmd Run', 'a name starting with the kind word is split at the first space only');
+ok(EFSearch.normalizeId('garbage no kind here') === 'garbage no kind here', 'a string with no known kind prefix is left alone');
+ok(EFSearch.normalizeId('vfx') === 'vfx', 'a bare kind without a name is left alone');
 
 console.log('matchTokenLiteral:');
 ok(EFSearch.matchTokenLiteral('gb', 'gaussian blur') === null, '"gb" is not a substring of "gaussian blur" → null');
@@ -182,9 +180,4 @@ var vfxOnly = EFSearch.groupByKind(EFSearch.search(DB, 'blur'));
 ok(vfxOnly.length === 1 && vfxOnly[0].kind === 'vfx', 'one group when the kind is single');
 ok(EFSearch.groupByKind([]).length === 0, 'empty list → no groups');
 
-console.log('');
-if (failed) {
-  console.log('FAILED: ' + failed + ', passed: ' + passed);
-  process.exit(1);
-}
-console.log('All tests passed: ' + passed);
+lib.finish();

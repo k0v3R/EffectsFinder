@@ -13,18 +13,8 @@ var srcPath = path.join(__dirname, '..', 'com.effectsfinder', 'commands', 'Smart
 var src = fs.readFileSync(srcPath, 'utf8').replace(/^\uFEFF/, '');
 var runSmartBins = new Function('app', src);
 
-var passed = 0;
-var failed = 0;
-
-function ok(cond, name, extra) {
-  if (cond) {
-    passed++;
-    console.log('  \u2713 ' + name);
-  } else {
-    failed++;
-    console.log('  \u2717 ' + name + (extra !== undefined ? ' \u2014 ' + extra : ''));
-  }
-}
+var lib = require('./test-lib.js');
+var ok = lib.ok;
 
 /* ---------- minimal Premiere project mock ---------- */
 
@@ -32,11 +22,9 @@ var BIN = 2;
 var LEAF = 1;
 
 function collection() {
-  var arr = [];
   /* children.numItems is read after createBin through the captured reference,
      so the collection must be live (the same array object). */
-  Object.defineProperty(arr, 'numItems', { get: function () { return arr.length; } });
-  return arr;
+  return lib.mkCollection([]);
 }
 
 function detach(item) {
@@ -647,11 +635,4 @@ ok(!!childBin(t43.root, 'Smart Nest'), 'empty bin is left alone');
 
 /* ---------- summary ---------- */
 
-console.log('');
-if (failed === 0) {
-  console.log('All tests passed: ' + passed);
-  process.exit(0);
-} else {
-  console.log('passed: ' + passed + ', failed: ' + failed);
-  process.exit(1);
-}
+lib.finish();
