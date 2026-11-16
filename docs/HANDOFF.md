@@ -1,8 +1,19 @@
 # EffectsFinder — handoff: the plugin (current state)
 
-> **2026-11-16 (4).** Favorites/recents regression fixed (UNCOMMITTED; no
-> version changes; installed via uninstall.ps1 + install.ps1, sha256-verified
-> — Premiere restart still needed for the jsx change). Since `ba92e88`
+> **2026-11-16 (5).** Panel hotkey-capture hint renamed (UNCOMMITTED — the
+> only working-tree change; no version changes): `notePressKeys` in
+> strings.js is "Enter Hotkey..." now (was "Press a key combination…"),
+> rendered in both panel hotkey fields (`hotkeyField`/`hotkeyField2` via
+> `t('notePressKeys')`, panel.html). Behavior untouched — capture, the
+> modifier-less keep-capturing path and the pre-existing Escape reset are
+> as before (Escape reset re-verified). test-strings.js green (the key
+> stays in its used list). Supersedes the hint texts quoted in the
+> 2026-11-15 entry and in (3) below.
+
+> **2026-11-16 (4).** Favorites/recents regression fixed (committed as
+> f90116c; no version changes; installed via uninstall.ps1 + install.ps1,
+> sha256-verified — Premiere restart still needed for the jsx change).
+> Since `ba92e88`
 > (patchPrefs host-side merge) all four id lists (favs/recents × effects/
 > commands) silently emptied: item ids embed `\u0001` (idOf) as the kind/name
 > separator, but `EF_escapeJson` (ppro.jsx) squashed every code < 32 into a
@@ -21,9 +32,10 @@
 > seeded: all four lists self-heal (4 dupes → one "Warp Stabilizer" etc.),
 > a fresh star persists across reload as "vfx\u0001Sharpen".
 
-> **2026-11-16 (3).** "No text anywhere" sweep (UNCOMMITTED). The user restated
-> §7.9 as absolute after seeing the browser demo: the demo-mode status plate
-> ("✓ … applied…") is gone COMPLETELY, not just suppressed in shell mode.
+> **2026-11-16 (3).** "No text anywhere" sweep (committed as f90116c). The
+> user restated §7.9 as absolute after seeing the browser demo: the
+> demo-mode status plate ("✓ … applied…") is gone COMPLETELY, not just
+> suppressed in shell mode.
 > Removed: `#status` (index.html), the `.status` CSS (+ the now-unused
 > `--ok`/`--busy`/`--demo` vars; `--err` stays — panel's hotkey-field border),
 > `setStatus()` and all 10 call sites in main.js (apply/busy/error/favorites/
@@ -34,19 +46,22 @@
 > into shell.log via EFBridge.log. BOTH MessageBox popups removed from
 > EffectsFinderShell.cs (fatal startup catch; WebView2-runtime-missing catch) —
 > shell.log only, per the rule. NOT touched (explicitly left as is): in-field
-> texts (search placeholders, "Press a key combination…"/"Use Ctrl, Alt,
-> Shift or Win." in the panel hotkey fields — the approved replacement for
-> notifications), list empty states ("Nothing found" etc. — list content, not
-> messages), installer GUIs (separate approved design), `document.title`,
-> log files, ppro.jsx `EF_err` strings (returned data, never rendered).
+> texts (search placeholders, "Use Ctrl, Alt, Shift or Win." in the panel
+> hotkey fields — the approved replacement for notifications; the press-keys
+> hint was still "Press a key combination…" at sweep time, renamed to
+> "Enter Hotkey..." later the same day — see (5)), list empty states
+> ("Nothing found" etc. — list content, not messages), installer GUIs
+> (separate approved design), `document.title`, log files, ppro.jsx `EF_err`
+> strings (returned data, never rendered).
 > tools/test-strings.js updated (the param-substitution assert now uses
 > `badResponse`; the favAdded/favRemoved/yes/no dynamic-used list is gone).
 > Verified: suites 16/17 green (plugin-installer = known no-exe fail),
 > shell rebuilt (build-hotkey.ps1) + `--selftest` green, mock-browser: apply/
 > favorites/command-run/?diag produce ZERO visible text, no `#status` node.
 
-> **2026-11-16 (2).** Audit §4 "мелочи" batch, 16 items (UNCOMMITTED; no
-> version changes). Dead code removed: `EFBridge.resize()`/`setHotkey()`
+> **2026-11-16 (2).** Audit §4 "мелочи" batch, 16 items (committed as
+> f90116c; no version changes). Dead code removed:
+> `EFBridge.resize()`/`setHotkey()`
 > (bridge.js; the shell has no "resize" receiver anyway), the empty `'hello'`
 > branch in main.js onMessage, the write-only `state.dbError` (with the
 > `statusHostMissing` key — its only consumer), the unreachable
@@ -91,9 +106,10 @@
 > `` ` ``+all command list, command run — zero uncaught errors. Not
 > installed — `install.ps1` re-run on request.
 
-> **2026-11-16.** Two review findings fixed (UNCOMMITTED; no version/manifest
-> changes — `?v=087` stays per user decision). (1) `EffectsFinderShell.cs`
-> `RecreateWebView`: the zoom factor is now captured BEFORE `webView.Dispose()`
+> **2026-11-16.** Two review findings fixed (committed as f90116c; no
+> version/manifest changes — `?v=087` stays per user decision). (1)
+> `EffectsFinderShell.cs` `RecreateWebView`: the zoom factor is now captured
+> BEFORE `webView.Dispose()`
 > (reading it from the disposed control could throw, abort the gray-square
 > recovery mid-way and leave the window with no WebView at all); the dead
 > `webView != null` check removed (the field is ctor-assigned). (2)
@@ -171,7 +187,8 @@
 > prompts live inside the field ("Press a key combination…"; a
 > modifier-less key shows the hint in the field and keeps capturing;
 > host-missing falls back to defaults silently). Those string keys remain
-> in strings.js unused. **(3)** `.set-group` border darkened to
+> in strings.js unused. (The prompt text itself became "Enter Hotkey..."
+> on 2026-11-16 — see the (5) entry at the top.) **(3)** `.set-group` border darkened to
 > `#2c2c2e` and got `flex:1` — the frame now fills the panel height with
 > empty space below the buttons, like the mockup. Ids `scaleSelect`/
 > `posSelect` no longer exist. `test-strings.js` green (44 used keys).

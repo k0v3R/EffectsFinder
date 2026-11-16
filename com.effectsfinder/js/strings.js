@@ -40,7 +40,7 @@
     recentPlaceholder: 'Recent effects',
     recentEmpty: 'No recent effects yet',
     notSet: 'Not Set',
-    notePressKeys: 'Press a key combination…',
+    notePressKeys: 'Enter Hotkey...',
     noteNeedModifier: 'Use Ctrl, Alt, Shift or Win.',
     refreshEffects: 'Refresh Effects',
     loadingEffects: 'Loading effects…',
