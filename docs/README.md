@@ -45,8 +45,11 @@
   встроен, на части Windows 10 ставится бесплатно. Без него работает только
   докируемая CEP-панель.
 * macOS: работает CEP-панель; безрамочное окно пока только для Windows.
-* ⚠️ Adobe переводит Premiere на UXP (ExtendScript заявлен «до сентября 2026»,
-  CEP-расширения при этом продолжают работать).
+* ⚠️ Adobe переводит Creative Cloud на UXP. Официальный план (блог Adobe
+  Developer, 24.09.2026): **ExtendScript переход не затрагивает**; Premiere
+  перестаёт принимать новые CEP-плагины в декабре 2027, CEP отключается по
+  умолчанию в декабре 2028, исключается из приложений с декабря 2029.
+  Существующие CEP-расширения (включая этот плагин) работают до этого срока.
 
 ---
 
@@ -60,6 +63,11 @@ powershell -ExecutionPolicy Bypass -File scripts\install.ps1
 
 Перезапустить Premiere и нажать `Ctrl+Space`. Панель, если нужна:
 `Окно → Расширения → Effects Finder`.
+
+Скрипт включает `PlayerDebugMode` в `HKCU\Software\Adobe\CSXS.9..14` —
+без него Premiere не загрузит неподписанное расширение из пользовательской
+папки. Настройка общая для всех unsigned CEP-расширений; `uninstall.ps1`
+её не снимает (может использоваться другими расширениями).
 
 ### ZXP-пакет
 
@@ -213,13 +221,19 @@ Ctrl+Space
   переходов: это доказывает присутствие в цепочке, но не картинку рендера.
   Для ответственных проектов проверяйте результат просмотром.
 * Окно поиска — Windows-only.
+* Хоткей — низкоуровневый хук `WH_KEYBOARD_LL`. Срабатывает только при активном
+  окне Premiere или самого окна поиска; остальные нажатия проходят дальше.
+  Журнал нажатий не ведётся.
+* В поставке лежит `com.effectsfinder/.debug` — он открывает CEF DevTools на
+  `localhost:8088`. Для публичного распространения файл можно удалить.
 
 ## Диагностика
 
 * `%APPDATA%\EffectsFinder\shell.log` — хоткей, показ/скрытие, сбои WebView2
   (`WebView2 crash: …`, `WebView2 recreated`) и этапы загрузки базы. Если база
   не загрузилась, окно показывает «Effects are not loaded — see shell.log».
-* `db-app.txt` и `db-<kind>.json` — кэш списка эффектов (удалите их, чтобы перечитать).
+* `db-app-<kind>.txt` и `db-<kind>.json` — кэш списка эффектов по типам
+  (удалите их, чтобы перечитать). Легаси-файл `db-app.txt` больше не используется.
 * `EffectsFinderShell.exe --selftest --data <каталог> --ext <путь расширения>` —
   скриншот `shell-selftest.png` + отчёт `selftest.txt`.
 * `node tools/mock-host.js --data <каталог> [--scale 1.25]` — проверка
@@ -227,16 +241,19 @@ Ctrl+Space
 * `?diag` в поиске — версия Premiere и список `qe.project.reflect.methods`.
 * DevTools панели: `http://localhost:8088`.
 * Кэш страницы: shell грузит `index.html?shell=1&v=<версия>`, панель —
-  `panel.html?v=185`, лаунчер — `launcher/index.html?v=185`; после обновления
+  `panel.html?v=087`, лаунчер — `launcher/index.html?v=087`; после обновления
   меняйте `?v=` в манифесте, иначе CEP покажет старую страницу.
 
 ## Статус проверок
 
-Все юнит-сюиты зелёные (666 тестов суммарно): поиск 69, команды 34, мост
-лаунчера 33, строки 5, smart-bins 189, auto-bins 73, smart-nest 63, close-gaps
-34, remove-effects 32, unnest 62, mcp-server 52, ppro-listkind 20. Встроенные
+Все юнит-сюиты зелёные: **828 тестов** в 16 сюитах (плюс harness `test-lib.js`
+и `test-plugin-installer`, который без внешнего exe ожидаемо падает): поиск 75,
+команды 34, режимы 63, мост лаунчера 37, мост страницы 9, строки 4, smart-bins
+189, auto-bins 73, smart-nest 66, close-gaps 34, remove-effects 35, unnest 62,
+mcp-server 57, ppro-listkind 39, ppro-apply 24, ppro-prefs 27. Встроенные
 команды проверены живой Premiere 26.2.2 через сервисный мост (каждый сценарий
 с откатом); окно и панель — в mock-браузере; самотест оболочки проходит.
+У команды Remove Transitions mock-сюиты пока нет (живая проверка есть).
 Подробный реестр «что проверено, а что нет» — [docs/HANDOFF.md](HANDOFF.md)
 и [docs/HANDOFF-COMMANDS.md](HANDOFF-COMMANDS.md).
 
@@ -281,6 +298,7 @@ docs/COMMANDS.md                      краткие описания встро
 docs/HANDOFF.md                       технический handoff — плагин (англ.)
 docs/HANDOFF-COMMANDS.md              технический handoff — скрипты-команды и установщик пакета (англ.)
 docs/PREMIERE-API-NOTES.md            справочник API Premiere (англ.)
+LICENSE                               лицензия MIT на код проекта
 com.effectsfinder/
   CSXS/manifest.xml                   panel (докируемая) + launcher (невидимый)
   index.html                          страница окна поиска (SVG-иконки)
@@ -316,6 +334,6 @@ tools/mock-host.js                    эмулятор Premiere для пров�
 
 ## Лицензия
 
-Код проекта — ваш; используйте как угодно. SDK WebView2 — Microsoft, BSD-3
+Код проекта — [MIT](../LICENSE). SDK WebView2 — Microsoft, BSD-3
 (текст в `com.effectsfinder/hotkey/webview2/`). QE DOM — недокументированный API
 Adobe: используйте на свой риск.

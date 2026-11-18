@@ -1,5 +1,17 @@
 # EffectsFinder — handoff: the plugin (current state)
 
+> **2026-11-19.** Documentation pass (no code changes): CEP/UXP/ExtendScript
+> wording aligned with Adobe's 2026-09-24 announcement (ExtendScript is not
+> affected; Premiere CEP: new submissions Dec 2027, disabled by default
+> Dec 2028, removed from the apps starting Dec 2029); test counts synced to
+> the live run (828 green in 16 suites + `test-lib.js` harness);
+> `?v=185` → `?v=087`; MIT `LICENSE` added; README now discloses
+> `PlayerDebugMode`, the `WH_KEYBOARD_LL` hotkey and the `.debug` DevTools
+> port; stale notes cleaned (shared `db-app.txt` stamp, "since 1.7.x",
+> `build-zxp` default 0.8.5, Photoshop `node.exe` MCP example,
+> `C:\Users\k0v3R` path, garbled 2026-11-16 (5) entry, duplicated installer
+> icon paragraph).
+
 > **2026-11-18 (6).** Install-path hardening, dead-code purge and a repo
 > restructure (one commit, 2026-11-18; no version changes — `?v=087` stays,
 > the sub-resource busters reuse the same token). **(1) install.ps1** stops
@@ -36,7 +48,6 @@
 
 > **2026-11-16 (5).** Panel hotkey-capture hint renamed (committed as
 > 30e1eab = tag v0.8.7; no version changes): `notePressKeys` in
-> only working-tree change; no version changes): `notePressKeys` in
 > strings.js is "Enter Hotkey..." now (was "Press a key combination…"),
 > rendered in both panel hotkey fields (`hotkeyField`/`hotkeyField2` via
 > `t('notePressKeys')`, panel.html). Behavior untouched — capture, the
@@ -548,8 +559,13 @@ favorites and recents; settings live in a dockable CEP panel.
 * Compatibility: Premiere **2020 (14.0) — 2026 (26.x)**; the window needs the
   **WebView2 Runtime**; macOS — CEP panel only, the frameless window is
   Windows-only.
-* ⚠️ Adobe is moving Premiere to UXP (ExtendScript "until September 2026" while
-  CEP keeps working) — a strategic risk for the whole approach.
+* ⚠️ Adobe is moving Creative Cloud to UXP. Official plan (Adobe Developer
+  Blog, 2026-09-24): **ExtendScript is not affected** by the CEP retirement;
+  Premiere stops accepting new CEP Marketplace submissions in December 2027,
+  CEP becomes disabled by default in December 2028, and CEP is removed from
+  the apps starting December 2029. Existing CEP extensions keep working until
+  then — a strategic risk, on a longer clock than the earlier "until September
+  2026" wording.
 * Original author: **k0v3R** (github.com/k0v3R); the original code was 0.7.3.
 
 ## 2. Current state — 0.8.0 changes (§2.1–2.4, history) + 0.8.2 transitions (§2.5) + command mode UI (§2.6) + 0.8.4 single-language UI (§2.7) + premiere-pro-mcp adoption (§2.13)
@@ -599,7 +615,8 @@ GoPro CineForm, Nikon N-RAW … if installed).
 * **README.md** — Russian (by user request).
 * **Everything else — English**: comments, `shell.log` and all logs, host error
   messages (`jsx/ppro.jsx`), test names/output, installer/build script output,
-  `selftest.txt`, this handoff. Shell dialogs (MessageBox) are English-only too.
+  `selftest.txt`, this handoff. Shell MessageBox dialogs were removed
+  2026-11-16 — failures go to `shell.log` only.
 * Intentional Russian data (kept): effect names in test/mock fixtures
   (`tools/test-search.js`, `tools/mock-host.js`) emulate a Russian-locale
   Premiere; Smart Bins/Auto Bins keyword masks match Russian file names; the
@@ -934,14 +951,18 @@ Gaps, §2.12 Remove Effects, §2.14 Unnest, §2.15 commands-pack installer exe.
   {
     "mcpServers": {
       "effectsfinder": {
-        "command": "C:\\Program Files\\Adobe\\Adobe Photoshop 2026\\node.exe",
+        "command": "node",
         "args": ["D:\\AIAPPS\\ZCode\\EffectsFinder\\tools\\mcp-server.js"]
       }
     }
   }
   ```
 
-## 3. Architecture (core unchanged since 1.7.x)
+  Use any Node.js 18+ on PATH. If node is not installed, point `command` at an
+  Adobe-bundled `node.exe` (Photoshop ships one; adjust the path to your
+  install) or install Node.js.
+
+## 3. Architecture (core unchanged since 0.7.x)
 
 ```
 Ctrl+Space (only while Premiere or the search window itself is active)
@@ -967,7 +988,8 @@ Ctrl+Space (only while Premiere or the search window itself is active)
   file mailbox (req-/res-`<id>`.json, poll 50 ms, response pump 25 ms), heartbeat
   `launcher-alive.txt`, CEF flags against background throttling in the manifest.
 * **Host script** (`jsx/ppro.jsx`, `$._EFF_`): per-kind cache
-  (`db-<kind>.json`, stamp `db-app.txt` = Premiere version; a stale cache is
+  (`db-<kind>.json`, per-kind stamp `db-app-<kind>.txt` = Premiere version; a
+  stale cache is
   returned with `stale:true` and silently rebuilt by the page), `listKind`,
   `getDatabase`, `loadPrefs`, `hotkey.txt`/`hotkey2.txt` (slot
   param), `apply` via QE DOM
@@ -999,6 +1021,11 @@ docs/HANDOFF-COMMANDS.md              the command-scripts half of the English ha
 docs/PREMIERE-API-NOTES.md            Premiere API reference distilled from the premiere-pro-mcp
                                       research (third-party knowledge, probe-marked; QE track-item
                                       methods, match names, gotchas, CEP-vs-UXP, bridge ideas)
+LICENSE                               MIT license for the project code
+
+Not in the git tree (gitignored or external): backups/, dist/,
+com.effectsfinder/hotkey/ build output, .zcode/, .zwork/.
+
 backups/EffectsFinder-0.8.5.zip        0.8.5 snapshot, rebuilt in place 2026-11-12 (55 files, dist/ not backed up; latest
                                       contents: the handoff split — docs/HANDOFF-COMMANDS.md
                                       added (the command-script briefing), docs/HANDOFF.md
@@ -1032,7 +1059,7 @@ backups/EffectsFinder-0.8.4.zip        0.8.4 snapshot, 2026-11-06 (37 files; sin
                                       always on, strings.js/test-strings.js, exe + ?v=184)
 backups/EffectsFinder-0.7.3..0.8.3.zip  history; 0.7.9.zip also contains the removed installer source
 com.effectsfinder/
-  CSXS/manifest.xml                   panel (dockable) + launcher (invisible); versions and ?v=185
+  CSXS/manifest.xml                   panel (dockable) + launcher (invisible); versions and ?v=087
   index.html                          search-window page
   panel.html                          dockable settings panel (inline script)
   css/style.css                       dark theme
@@ -1064,29 +1091,32 @@ com.effectsfinder/
   hotkey/Microsoft.Web.WebView2.*.dll WebView2 SDK (BSD-3) + loader
 hotkey/EffectsFinderShell.cs          shell source (C#)
 scripts/build-hotkey.ps1              build the shell (csc + WebView2 SDK from NuGet; --selftest)
-scripts/build-zxp.ps1                 build a signed ZXP (ZXPSignCmd; default version 0.8.5)
+scripts/build-zxp.ps1                 build a signed ZXP (ZXPSignCmd; default version 0.8.7)
 scripts/install.ps1, uninstall.ps1    install / remove (PlayerDebugMode, copy to %APPDATA%\Adobe\CEP\extensions)
 installer exes (dist\EffectsFinder-Plugin.exe, dist\EffectsFinder-Commands.exe)
                                       external distribution artifacts — their sources and build
                                       scripts are NOT in the repository (kept and used manually,
                                       see §5.1)
-tools/test-search.js                  search/grouping/hidden-filter tests — 69
+tools/test-search.js                  search/grouping/hidden-filter tests — 75
 tools/test-commands.js                command-mode tests (prefix, filtering, layout, "all") — 34
 tools/test-modes.js                   window mode state machine tests (transitions, Esc ladder) — 63
-tools/test-launcher.js                launcher mailbox tests (sweep, envelope) — 33
-tools/test-strings.js                 UI strings tests (substitution + used keys) — 5
+tools/test-launcher.js                launcher mailbox tests (sweep, envelope) — 37
+tools/test-bridge.js                  page-side bridge tests (timeout, reply-wins) — 9
+tools/test-strings.js                 UI strings tests (substitution + used keys) — 4
 tools/test-smart-bins.js              Smart Bins tests (mock Premiere project) — 189
 tools/test-auto-bins.js               Auto Bins tests (mock Premiere project) — 73
 tools/test-smart-nest.js              Smart Nest tests (mock of the live-probed nest recipe,
-                                      incl. the linked-pair half-selection cases) — 63
+                                      incl. the linked-pair half-selection cases) — 66
 tools/test-close-gaps.js              Close Gaps tests (mock of the live-probed move recipe) — 34
-tools/test-remove-effects.js          Remove Effects tests (mock of the live-probed QE recipe) — 32
+tools/test-remove-effects.js          Remove Effects tests (mock of the live-probed QE recipe) — 35
 tools/test-unnest.js                  Unnest tests (mock of the live-probed dissolve recipe,
                                       incl. the UI-nest video-only case) — 62
-tools/test-mcp-server.js              MCP server tests (bridge client, JSON-RPC, replay, guard) — 52
-tools/test-ppro-listkind.js           host listKind cache tests (ppro.jsx in Node with stubs) — 20
+tools/test-mcp-server.js              MCP server tests (bridge client, JSON-RPC, replay, guard) — 57
+tools/test-ppro-listkind.js           host listKind cache tests (ppro.jsx in Node with stubs) — 39
 tools/test-ppro-apply.js              host apply-chain tests (fx resolution, both transition modes,
                                       effect attach polling; ppro.jsx in Node with stubs) — 24
+tools/test-ppro-prefs.js              host patchPrefs tests (merge + \u0001 id round-trip) — 27
+tools/test-lib.js                     shared test harness (ok/eq/mocks) — not a suite
 tools/mcp-server.js                   zero-dependency MCP stdio server over the bridge mailbox (§2.13)
 tools/mock-host.js                    Premiere mock for UI checks without Premiere
 ```
@@ -1231,7 +1261,7 @@ by commits.
   extension is installed (user location; `install.ps1` re-run 2026-11-07 —
   kill the running `EffectsFinderShell.exe` first, it holds the mutex and
   the exe lock). **One full Premiere restart loads everything current**
-  (`ppro.jsx`, pages and shell exe; `?v=185` busts the CEP page cache) —
+  (`ppro.jsx`, pages and shell exe; `?v=087` busts the CEP page cache) —
   until then the running Premiere keeps the previous host script, pages and
   exe in memory.
 * **2026-11-09 batch, live-pending (plugin side)**: the hardened
@@ -1245,8 +1275,11 @@ by commits.
   a `WH_MOUSE_LL` hook (~60 lines: keep the delegate in a field, close on clicks
   outside the window without swallowing the click). Implement only if the user
   actually hits it.
-* **UXP transition** (ExtendScript "until September 2026") — a strategic risk for
-  the whole CEP approach. Context gathered 2026-11-09: UXP lands in Premiere
+* **UXP transition** — a strategic risk for the whole CEP approach. Official
+  Adobe plan (Developer Blog, 2026-09-24): ExtendScript is **not** affected;
+  Premiere stops accepting new CEP submissions in December 2027, CEP becomes
+  disabled by default in December 2028, CEP is removed from the apps starting
+  December 2029. Context gathered 2026-11-09: UXP lands in Premiere
   25.6+ as an action-based API (project creation included, QE DOM absent);
   adb-mcp is a working UXP-based reference; see docs/PREMIERE-API-NOTES.md §5.
   Deeper intel from leancoderkavy/premiere-pro-mcp (§7 of the notes): their
