@@ -1,9 +1,14 @@
 # EffectsFinder — handoff: the command scripts (current state)
 
+> **2026-11-18.** No command-script changes. The installer tooling
+> (sources, manifests, build scripts) is NOT part of the repository anymore
+> — kept and used manually; docs trimmed to external-artifact notes (§2.15,
+> the repo map below). The commands-pack installer payload still embeds
+> 0.8.6 until its next manual rebuild.
+
 > **Version 0.8.7 (2026-11-15).** No command-script changes; version bump
 > only after the settings-panel restyle (see docs/HANDOFF.md, the
-> 2026-11-15 entry). The commands-pack installer payload still embeds
-> 0.8.6 until the next `build-commands-installer.ps1` run.
+> 2026-11-15 entry).
 
 > **2026-11-14.** Both clip-matcher copies fixed (AUDIT-COMMANDS.md §2.2,
 > together with the primary source — docs/HANDOFF.md, the 2026-11-14
@@ -39,9 +44,8 @@
 > here; §1–§7, §8–§9 and §2.13 live in HANDOFF.md. A bare § reference may
 > point into either file.
 > 2026-11-12: the **commands-pack installer** landed (§2.15) —
-> `dist/EffectsFinder-Commands.exe` built by
-> `scripts/build-commands-installer.ps1` from `scripts/CommandsInstaller.cs`
-> (+ PerMonitorV2 manifest); dark GUI (the plugin's own theme since
+> `dist/EffectsFinder-Commands.exe` (external since 2026-11-18: the sources
+> and build scripts are not part of the repo); dark GUI (the plugin's own theme since
 > 2026-11-12, before that PI-Desktop) with expandable two-line
 > rows, 7+13+7 chevron strip, app icon, no version anywhere (UI, CLI or the
 > exe filename), English-only UI; installs/updates/removes the command pack
@@ -420,7 +424,8 @@ undocumented).
   counterpart audio and both wav beds intact, track count restored. 63/63
   mock tests green, `node --check` + BOM OK, redeployed by direct copy.
 * Probe scratch was left in the live test sequence (`Temp 1` in
-  `premiereproject/EffectsFinder.prproj`) — junk nests live in the
+  `EffectsFinder.prproj` — the test project lives outside the repo since
+  2026-11-18) — junk nests live in the
   `SN probe bin`/`Smart Nest` bins; the user rolls the whole probe session
   back with Ctrl+Z. The 2026-11-09 half-selection runs added more junk
   (five test nests in `Smart Nest`, trimmed nest stumps at 10.68–20, wav
@@ -652,20 +657,17 @@ undocumented).
   primitives and the mock covers them, but a live audio-nest e2e is still
   pending, §8).
 
-### 2.15 Commands-pack installer exe (2026-11-11)
+### 2.15 Commands-pack installer exe (2026-11-11; external since 2026-11-18)
 
-* New distribution artifact `dist/EffectsFinder-Commands.exe` — a
+* Distribution artifact `dist/EffectsFinder-Commands.exe` — a
   standalone installer of **only the commands** over an already-installed
   plugin (user request 2026-11-11: update commands without reinstalling the
-  plugin). No plugin files change.
-* Build: `powershell -ExecutionPolicy Bypass -File scripts\build-commands-installer.ps1`
-  — reads `ExtensionBundleVersion` from the manifest, embeds every
-  `com.effectsfinder/commands/*.jsx` byte-exact (BOM included, base64) into a
-  generated `Payload` class (temp .cs), compiles with the OS csc.exe
-  (`/target:winexe /platform:anycpu /codepage:65001`) together with
-  `scripts/CommandsInstaller.cs` (C# 5 — the v4.0.30319 csc accepts no newer
-  syntax). Source: `scripts/CommandsInstaller.cs` (installer) +
-  `scripts/build-commands-installer.ps1` (build).
+  plugin). No plugin files change. **Since 2026-11-18 the installer sources
+  and build scripts are NOT part of the repository** — the exe is built and
+  maintained manually, outside the repo.
+* Payload: every `com.effectsfinder/commands/*.jsx` embedded byte-exact
+  (BOM included, base64) into a generated `Payload` class, compiled with
+  the OS csc.exe (C# 5 — the v4.0.30319 csc accepts no newer syntax).
 * Installs into `%APPDATA%\EffectsFinder\commands\` — deliberately the user
   folder, NOT the extension folder: writing into a signed-ZXP extension folder
   breaks the signature (README "Premiere 26.x и подпись"), while the user
@@ -712,10 +714,8 @@ undocumented).
   like the plugin .status; a #2e2e31 line above the list; per-file reports are
   CLI-only, colored there). Fonts: Segoe UI (the plugin's body font) and
   JetBrains Mono→Consolas for paths (never bundled); web 150ms hovers
-  approximated by instant states.
-  `scripts/CommandsInstaller.manifest` (PerMonitorV2 + comctl6,
-  `/win32manifest`) — all pixel constants go through `Ds.S()`, fonts as pt so
-  DPI scales.
+  approximated by instant states. All pixel constants go through `Ds.S()`,
+  fonts as pt so DPI scales (PerMonitorV2 manifest).
 * **Expandable rows** (user requests 2026-11-11/12): descriptions longer than the
   2-line clamp show a small chevron button (13px glyph) in the row's
   BOTTOM-right corner inside a FULL-HEIGHT hit strip along the right edge
@@ -763,7 +763,7 @@ undocumented).
   pack version is not tied to the app version): no `Payload.Version`, no
   badge in the header, no version in the CLI banner, and — since 2026-11-12 —
   no version in the exe FILENAME either (`dist/EffectsFinder-Commands.exe`,
-  fixed name; the build script no longer reads `ExtensionBundleVersion`).
+  fixed name).
   **The installer UI is English-only** (user request 2026-11-12, matches the
   §7 rule 3 language policy): all GUI strings (title "Effects Finder —
   Command Pack", header, banner, buttons, status line) and all CLI output
@@ -831,8 +831,9 @@ The subset that bites command work:
 * Distilled API knowledge: `docs/PREMIERE-API-NOTES.md` (probe-marked).
 * Mutating probes: verify the active sequence first (`expectSequence` on
   the MCP tools), keep the probe net-zero where possible, let the user
-  Ctrl+Z the rest; probe junk historically lives in
-  `premiereproject/EffectsFinder.prproj` test bins.
+  Ctrl+Z the rest; probe junk historically lives in the
+  `EffectsFinder.prproj` test bins (test project outside the repo since
+  2026-11-18).
 * Verify every command end-to-end through the bridge on the deployed file
   (`$._EFF_.runCommand('…')`) and record the net-zero evidence in this
   file.
@@ -862,11 +863,10 @@ com.effectsfinder/commands/Remove Effects.jsx     built-in: strip injected effec
                                                   components survive (UTF-8 with BOM!)
 com.effectsfinder/commands/Unnest.jsx             built-in: dissolve selected nests in place
 tools/test-smart-bins.js        189 tests         tools/test-close-gaps.js       34 tests
-tools/test-auto-bins.js          73 tests         tools/test-remove-effects.js   32 tests
-tools/test-smart-nest.js         63 tests         tools/test-unnest.js           62 tests
-scripts/CommandsInstaller.cs            installer source (GUI + --install/--uninstall CLI)
-scripts/CommandsInstaller.manifest      PerMonitorV2 + comctl6 manifest
-scripts/build-commands-installer.ps1    build → dist\EffectsFinder-Commands.exe
+tools/test-auto-bins.js          73 tests         tools/test-remove-effects.js   35 tests
+tools/test-smart-nest.js         66 tests         tools/test-unnest.js           62 tests
+installer tooling                NOT in the repo — sources/manifests/build scripts and
+                                 uninstall-complete.ps1 are kept and used manually (§2.15)
 ```
 
 (Remove Transitions has no mock suite yet — §C. The rest of the repo map:
@@ -893,9 +893,8 @@ Deployment targets:
 * **user folder**: `%APPDATA%\EffectsFinder\commands\` — the installer
   target, overrides built-ins by name (no list duplicates);
 * after changing a command's first `//` description line: rebuild the
-  installer (`powershell -ExecutionPolicy Bypass -File
-  scripts\build-commands-installer.ps1`) and re-sync the user folder via
-  the installer CLI — the 2026-11-12 Smart Bins desc pass worked exactly
+  installer manually (external tooling — §2.15) and re-sync the user folder
+  via the installer CLI — the 2026-11-12 Smart Bins desc pass worked exactly
   so (§2.15).
 
 The host contract (`runCommand` eval, `{ok, message}` normalization, name

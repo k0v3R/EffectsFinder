@@ -1,6 +1,41 @@
 # EffectsFinder — handoff: the plugin (current state)
 
-> **2026-11-16 (5).** Panel hotkey-capture hint renamed (UNCOMMITTED — the
+> **2026-11-18 (6).** Install-path hardening, dead-code purge and a repo
+> restructure (one commit, 2026-11-18; no version changes — `?v=087` stays,
+> the sub-resource busters reuse the same token). **(1) install.ps1** stops
+> `EffectsFinderShell`/`EffectsFinderHotkey` BEFORE both branches — the copy
+> used to die on the locked shell exe halfway through, leaving a mixed
+> old/new tree in the CEP extensions dir; the stale "language" setting hint
+> is gone. **(2) Dead code purged:** Shell.cs loses the never-sent
+> `type:'hotkey'` message branch (+ its `hotkeyResult` post), the orphaned
+> `ApplyHotkey`/`ApplyHotkey2` (combos reach the shell only via
+> hotkey.txt/hotkey2.txt now), the ignored `hello` post and the unused
+> `using System.Drawing.Drawing2D`; ppro.jsx loses `$._EFF_.savePrefs`
+> (a blind full-file write nothing ever called — both frontends write
+> through `patchPrefs`; `loadPrefs` stays for readers/probes);
+> tools/mock-host.js stops answering `/savePrefs/`. **(3) mcp-server**
+> `initialize` answers a supported protocol version
+> (`2024-11-05`/`2025-03-26`/`2025-06-18`) and falls back to the newest
+> supported one on anything else — no blind echo of an unknown version;
+> +1 test (57 total). **(4) Cache-busters `?v=087`** added to every css/js
+> sub-resource in index.html / panel.html / launcher/index.html (only the
+> page URLs were versioned before); §6 lists the locations. **(5) Repo
+> restructure (user request):** `premiereproject/` and `promo/` moved out
+> of the repo; `scripts/` keeps ONLY `install.ps1`, `uninstall.ps1`,
+> `build-hotkey.ps1`, `build-zxp.ps1` — the installer sources
+> (PluginInstaller/CommandsInstaller + manifests), their build scripts and
+> `uninstall-complete.ps1` are NOT part of the repository anymore (used
+> manually; docs scrubbed of their references — §4, §5, §5.1). The
+> installer exes (`dist\EffectsFinder-Plugin.exe`,
+> `dist\EffectsFinder-Commands.exe`) remain the external distribution
+> artifacts; `tools/test-plugin-installer.js` still verifies one when
+> present. Verified: 16/17 suites green (plugin-installer = no exe, as
+> expected), the plugin-installer source checked by a C#5 stub compile,
+> shell rebuilt + `--selftest` green. AUDIT.md/AUDIT-COMMANDS.md deleted
+> (user request, same day).
+
+> **2026-11-16 (5).** Panel hotkey-capture hint renamed (committed as
+> 30e1eab = tag v0.8.7; no version changes): `notePressKeys` in
 > only working-tree change; no version changes): `notePressKeys` in
 > strings.js is "Enter Hotkey..." now (was "Press a key combination…"),
 > rendered in both panel hotkey fields (`hotkeyField`/`hotkeyField2` via
@@ -87,13 +122,8 @@
 > `CheckAlive` reuses it) keep the pid set ready, the hook only reads it
 > (LowLevelHooksTimeout risk gone; the undisposed CheckAlive enumeration
 > replaced), and both probe regions are freed with `DeleteObject` (new
-> externs in Program and ShellForm). uninstall-complete.ps1: machine CEP
-> roots via `GetFolderPath(CommonProgramFiles[X86])` instead of hardcoded
-> `C:\` paths; the layout-cleanup regex is `(\r?\n|\s*$)` — an entry at EOF
-> (tab, no trailing newline) is removed too; the XML cast is enforced with
-> try/catch + continue (EAP stays 'Continue'). CommandsInstaller.cs: stale
-> `<ver>` usage comment fixed. mcp-server.js: the machine-specific node path
-> in the header is generic now. NEW `tools/test-lib.js` — shared
+> externs in Program and ShellForm). mcp-server.js: the machine-specific
+> node path in the header is generic now. NEW `tools/test-lib.js` — shared
 > ok/eq/TPS/ticksOfSec/TimeObj/mkCollection/finish; all 17 suites converted
 > off their copy-pasted harness (specialized mocks stay per-suite;
 > mkCollection getters are configurable so MockSeq can refine numTracks).
@@ -137,9 +167,9 @@
 > fallback), `hotkey/EffectsFinderShell.cs` (`AppVersion` — source only,
 > the exe picks it up on its next `build-hotkey.ps1` run),
 > `scripts/build-zxp.ps1` (default `$Version`). README "Актуальная
-> версия" → 0.8.7. The built exes still embed 0.8.6 until rebuilt:
-> `hotkey/EffectsFinderShell.exe` (shell), `dist/EffectsFinder-Plugin.exe`
-> and `dist/EffectsFinder-Commands.exe` (installer payloads). No zip
+> версия" → 0.8.7. The built shell exe still embeds 0.8.6 until rebuilt
+> (`hotkey/EffectsFinderShell.exe`; the installer exes are maintained
+> outside the repo). No zip
 > backup (superseded by commits); tag `v0.8.7` on commit. Historical
 > "(0.8.6)" mentions in comments/entries are dates of past fixes, left
 > as is.
@@ -250,8 +280,9 @@
 > `prefs.json.tmp` + `File.rename` (the shell's native prefs read on show
 > never sees a torn file), direct write stays as the rename-failure
 > fallback; ES3 parsing uses the json2-guarded `EF_jsonParse` (ExtendScript
-> predates JSON). `loadPrefs`/`savePrefs` remain for readers and probes
-> (`test-ppro-prefs.js`, 23 checks). **(3) mailbox writes are atomic
+> predates JSON). `loadPrefs` remains for readers and probes
+> (`test-ppro-prefs.js`, 23 checks); the blind full-file `savePrefs` was
+> removed 2026-11-18 — nothing called it after patchPrefs took over. **(3) mailbox writes are atomic
 > everywhere:** tools/mcp-server.js wrote `req-<id>.json` with a bare
 > `writeFileSync` — the launcher's 50 ms pump could catch a half-flushed
 > file, fail to parse and delete the request (silent loss presented as a
@@ -938,7 +969,7 @@ Ctrl+Space (only while Premiere or the search window itself is active)
 * **Host script** (`jsx/ppro.jsx`, `$._EFF_`): per-kind cache
   (`db-<kind>.json`, stamp `db-app.txt` = Premiere version; a stale cache is
   returned with `stale:true` and silently rebuilt by the page), `listKind`,
-  `getDatabase`, `loadPrefs`/`savePrefs`, `hotkey.txt`/`hotkey2.txt` (slot
+  `getDatabase`, `loadPrefs`, `hotkey.txt`/`hotkey2.txt` (slot
   param), `apply` via QE DOM
   (an unknown name comes back as an object without a name — check it, otherwise
   Cross Dissolve is applied silently), result verification by component/transition
@@ -963,8 +994,8 @@ docs/HANDOFF.md                       the plugin half of the English handoff (th
                                       from the root into docs/ on 2026-11-08, split into two files
                                       2026-11-12 (the command-script half: docs/HANDOFF-COMMANDS.md)
 docs/HANDOFF-COMMANDS.md              the command-scripts half of the English handoff — the built-in
-                                      commands/*.jsx with their live-probed recipes, tests, deployment
-                                      and the commands-pack installer (2026-11-12)
+                                      commands/*.jsx with their live-probed recipes, tests and
+                                      deployment (2026-11-12)
 docs/PREMIERE-API-NOTES.md            Premiere API reference distilled from the premiere-pro-mcp
                                       research (third-party knowledge, probe-marked; QE track-item
                                       methods, match names, gotchas, CEP-vs-UXP, bridge ideas)
@@ -973,11 +1004,9 @@ backups/EffectsFinder-0.8.5.zip        0.8.5 snapshot, rebuilt in place 2026-11-
                                       added (the command-script briefing), docs/HANDOFF.md
                                       reworked to the plugin half, docs/README.md +
                                       docs/PREMIERE-API-NOTES.md cross-references
-                                      re-pointed; before that the commands-pack installer SOURCES —
-                                      scripts/CommandsInstaller.cs + .manifest +
-                                      build-commands-installer.ps1 (the built exe
-                                      lives in dist/ and is deliberately not backed
-                                      up), English UI,
+                                      re-pointed; before that the commands-pack installer
+                                      (external since 2026-11-18 — not part of the
+                                      repo), English UI,
                                       no version anywhere, expandable rows; the Smart
                                       Bins desc line without sub-folder enumerations;
                                       before that the Smart Bins `matte`/`матте` graphics keyword;
@@ -1002,7 +1031,6 @@ backups/EffectsFinder-0.8.5.zip        0.8.5 snapshot, rebuilt in place 2026-11-
 backups/EffectsFinder-0.8.4.zip        0.8.4 snapshot, 2026-11-06 (37 files; single-language UI, commands
                                       always on, strings.js/test-strings.js, exe + ?v=184)
 backups/EffectsFinder-0.7.3..0.8.3.zip  history; 0.7.9.zip also contains the removed installer source
-premiereproject/                        test Premiere project for live checks — not part of the extension
 com.effectsfinder/
   CSXS/manifest.xml                   panel (dockable) + launcher (invisible); versions and ?v=185
   index.html                          search-window page
@@ -1037,16 +1065,11 @@ com.effectsfinder/
 hotkey/EffectsFinderShell.cs          shell source (C#)
 scripts/build-hotkey.ps1              build the shell (csc + WebView2 SDK from NuGet; --selftest)
 scripts/build-zxp.ps1                 build a signed ZXP (ZXPSignCmd; default version 0.8.5)
-scripts/build-commands-installer.ps1  build dist\EffectsFinder-Commands.exe (embeds commands/*.jsx,
-                                      csc; §2.15)
-scripts/CommandsInstaller.cs          commands-pack installer source (GUI + --install/--uninstall CLI)
-scripts/PluginInstaller.cs            plugin-only installer source (GUI + CLI; install/update/repair/
-                                      uninstall of the extension tree minus commands/, §5.1)
-scripts/build-plugin-installer.ps1    build dist\EffectsFinder-Plugin.exe (embeds the extension tree)
 scripts/install.ps1, uninstall.ps1    install / remove (PlayerDebugMode, copy to %APPDATA%\Adobe\CEP\extensions)
-scripts/uninstall-complete.ps1        complete uninstall: every install location (incl. machine-level
-                                      signed copies, self-elevates via UAC), the data dir, CEP
-                                      caches/logs, tab entries in the Premiere workspace layouts
+installer exes (dist\EffectsFinder-Plugin.exe, dist\EffectsFinder-Commands.exe)
+                                      external distribution artifacts — their sources and build
+                                      scripts are NOT in the repository (kept and used manually,
+                                      see §5.1)
 tools/test-search.js                  search/grouping/hidden-filter tests — 69
 tools/test-commands.js                command-mode tests (prefix, filtering, layout, "all") — 34
 tools/test-modes.js                   window mode state machine tests (transitions, Esc ladder) — 63
@@ -1073,71 +1096,44 @@ tools/mock-host.js                    Premiere mock for UI checks without Premie
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\build-hotkey.ps1              # rebuild the exe
 powershell -ExecutionPolicy Bypass -File scripts\build-hotkey.ps1 --selftest   # GUI self-test → selftest.txt + shell-selftest.png
-powershell -ExecutionPolicy Bypass -File scripts\build-commands-installer.ps1  # dist\EffectsFinder-Commands.exe (§2.15)
-powershell -ExecutionPolicy Bypass -File scripts\build-plugin-installer.ps1    # dist\EffectsFinder-Plugin.exe (plugin-only
-                                                                               #   installer, see below)
-node tools\test-plugin-installer.js   # 26 CLI tests (installs/updates/repairs/uninstalls via --ext-root/--data
-                                                                               #   temp dirs; never touches the real %APPDATA% or registry)
-node tools\test-search.js      # 69 tests
+node tools\test-plugin-installer.js   # 26 CLI tests for the external dist\EffectsFinder-Plugin.exe
+                                      #   (installs/updates/repairs/uninstalls via --ext-root/--data temp dirs,
+                                      #   never the real %APPDATA% or registry; fails cleanly when the exe is absent)
+node tools\test-search.js      # 75 tests
 node tools\test-commands.js    # 34 tests (incl. the "all" show-all keyword)
-node tools\test-launcher.js    # 33 tests (mailbox, sweep, reply envelope)
-node tools\test-strings.js     # 5 tests
+node tools\test-modes.js       # 63 tests (window mode state machine)
+node tools\test-launcher.js    # 37 tests (mailbox, sweep, reply envelope)
+node tools\test-strings.js     # 4 tests
 node tools\test-smart-bins.js  # 189 tests (Smart Bins on a mock Premiere project)
 node tools\test-auto-bins.js   # 73 tests (Auto Bins on a mock Premiere project)
-node tools\test-smart-nest.js  # 63 tests (Smart Nest on a mock of the probed recipe)
+node tools\test-smart-nest.js  # 66 tests (Smart Nest on a mock of the probed recipe)
 node tools\test-close-gaps.js  # 34 tests (Close Gaps on a mock of the probed recipe)
-node tools\test-remove-effects.js  # 32 tests (Remove Effects on a mock of the probed recipe)
+node tools\test-remove-effects.js  # 35 tests (Remove Effects on a mock of the probed recipe)
 node tools\test-unnest.js      # 62 tests (Unnest on a mock of the probed dissolve recipe)
-node tools\test-mcp-server.js  # 52 tests (MCP bridge client, JSON-RPC, replay, guard)
-node tools\test-ppro-listkind.js  # 20 tests (host listKind cache, ppro.jsx in Node with stubs)
+node tools\test-mcp-server.js  # 57 tests (MCP bridge client, JSON-RPC, replay, guard)
+node tools\test-ppro-listkind.js  # 39 tests (host listKind cache, ppro.jsx in Node with stubs)
 node tools\test-ppro-apply.js     # 24 tests (host apply chain: fx dispatch/quirk, transition modes, attach polling)
+node tools\test-ppro-prefs.js     # 27 tests (patchPrefs merge + \u0001 id round-trip)
 powershell -ExecutionPolicy Bypass -File scripts\install.ps1                   # install
 powershell -ExecutionPolicy Bypass -File scripts\uninstall.ps1 [-Purge]        # remove (user location)
-powershell -ExecutionPolicy Bypass -File scripts\uninstall-complete.ps1        # remove everything incl. machine-level
-                                                                               #   copies, data, CEP caches/logs, layout tabs;
-                                                                               #   -WhatIf previews, -ClearMediaCache/-DisableDebugMode
-                                                                               #   optional; run again after closing Premiere if
-                                                                               #   the layout step was skipped
 ```
 
-### 5.1 Plugin installer — `dist\EffectsFinder-Plugin.exe` (2026-11-12)
+### 5.1 Installer exes — external tooling (not in the repository)
 
-GUI/CLI installer of the plugin itself (the `com.effectsfinder` extension tree),
-built by `scripts\build-plugin-installer.ps1` from `scripts\PluginInstaller.cs`
-(+ generated payload + `PluginInstaller.manifest`). Sources: `scripts/PluginInstaller.cs`
-(C# 5, UTF-8 BOM — same Ds/TitleBar/DsButton design system as the commands
-installer; both follow the plugin's own theme since 2026-11-12 — field #191919,
-text #b4b4b4, Premiere accent #005cc8 on the primary action and the checked box,
-rows #333335 on hover, 1px separators instead of filled tiles, radius 3–5,
-Segoe UI; the Uninstall/Danger button is the one exception and stays red #f14c4c;
-the exe icon is the dark rounded square with the plugin's search-bar magnifier),
-test `tools/test-plugin-installer.js` (26 CLI checks, temp dirs only).
-
-Scope: installs/updates/repairs/uninstalls **only** the extension —
-`commands/*.jsx` are excluded from the payload (they ship in
-`dist\EffectsFinder-Commands.exe`); `.debug` is included. Targets
-`%APPDATA%\Adobe\CEP\extensions\com.effectsfinder`.
-
-- **Install** (not installed): full deploy; kills `EffectsFinderShell`/`EffectsFinderHotkey`
-  first (their exe lives in the tree), sets PlayerDebugMode CSXS.9–14 like install.ps1.
-- **Update** (older `ExtensionBundleVersion` installed): byte-compare per file —
-  differing files backed up to `%APPDATA%\EffectsFinder\plugin-backup\<stamp>\<relpath>`
-  then overwritten; files not in the payload deleted (tree mirrors the package);
-  empty dirs pruned.
-- **Repair** (same version): same byte-compare logic — only differing/missing files
-  rewritten (backup kept).
-- **Uninstall**: removes the extension folder only; the GUI checkbox / `--purge`
-  also removes `%APPDATA%\EffectsFinder`. PlayerDebugMode is never touched on
-  uninstall (shared with other unsigned extensions).
-- CLI: `--install`, `--uninstall`, `--purge`, `--data <dir>`, `--ext-root <dir>`
-  (redirects the CEP root **and skips the registry write** — required for tests),
-  `--help`. No installer version anywhere; the plugin version appears only as
-  status data (update detection). Machine-level installs (Common Program Files)
-  are detected and reported, not managed.
+`dist\EffectsFinder-Plugin.exe` (installs/updates/repairs/uninstalls the
+extension tree minus `commands/`) and `dist\EffectsFinder-Commands.exe`
+(ships the command pack into `%APPDATA%\EffectsFinder\commands`) are
+**external distribution artifacts**: their sources, manifests and build
+scripts are not part of this repository — they are kept and used manually
+(since 2026-11-18). The exes behave like the repo scripts (same targets,
+backups, PlayerDebugMode handling; `--ext-root` redirects the CEP root and
+skips the registry write — required for tests). `tools/test-plugin-installer.js`
+(26 CLI checks) verifies a locally present `EffectsFinder-Plugin.exe` and
+fails cleanly when it is absent. No installer version anywhere — see
+HANDOFF-COMMANDS.md §2.15 for the commands-pack exe.
 
 
 ⚠️ **BOM rule (bites every time):** `scripts/*.ps1`, `hotkey/EffectsFinderShell.cs`,
-`scripts/CommandsInstaller.cs`, `scripts/PluginInstaller.cs`,
 `com.effectsfinder/jsx/ppro.jsx` and `com.effectsfinder/commands/*.jsx` must be
 **UTF-8 with BOM**. Windows
 PowerShell 5.1, csc and ExtendScript read a BOM-less file as ANSI: Cyrillic and
@@ -1166,6 +1162,7 @@ changes — never change it on your own initiative):
 | `hotkey/EffectsFinderShell.cs` | `AppVersion` (also drives the shell page `?v=`) |
 | `com.effectsfinder/CSXS/manifest.xml` | `ExtensionBundleVersion` + `Version` of both extensions |
 | `com.effectsfinder/CSXS/manifest.xml` | both `MainPath` `?v=NNN` (CEP cache reset) |
+| `index.html` / `panel.html` / `launcher/index.html` | `?v=NNN` on every css/js sub-resource (added 2026-11-18 — the page URL alone did not refresh them) |
 | `com.effectsfinder/panel.html` | the fallback version string in `versionLine` |
 | `com.effectsfinder/jsx/ppro.jsx` | `version: '…'` in `$._EFF_` |
 
@@ -1176,9 +1173,11 @@ refresh HANDOFF.md in the same pass so the archive carries a briefing that
 matches its content.
 
 **Version control (2026-11-12):** the tree is now a git repository (initial
-commit `2bb0c67`, tagged `v0.8.6`; `backups/`, `premiereproject/`,
-`com.effectsfinder/hotkey/`, `.zcode/`, `.zwork/`, `promo/` are
-gitignored — see `.gitignore`). Zip backups are superseded by commits.
+commit `2bb0c67`, tagged `v0.8.6`; `backups/`, `com.effectsfinder/hotkey/`,
+`.zcode/`, `.zwork/` are gitignored — see `.gitignore`; `premiereproject/`,
+`promo/` and the installer tooling moved out of the repo on 2026-11-18 —
+their homes are covered by the `.zwork/` rule). Zip backups are superseded
+by commits.
 
 ## 7. Critical rules (violations = rollback)
 

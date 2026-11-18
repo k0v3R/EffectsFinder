@@ -174,7 +174,10 @@ var rpcTests = (async function () {
   var server = MCP.createServer(fake);
 
   var resp = await server.handle({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18' } });
-  ok(resp && resp.result && resp.result.protocolVersion === '2025-06-18', 'initialize echoes the requested protocol version', JSON.stringify(resp));
+  ok(resp && resp.result && resp.result.protocolVersion === '2025-06-18', 'initialize echoes a supported protocol version', JSON.stringify(resp));
+  var respBad = await server.handle({ jsonrpc: '2.0', id: 9, method: 'initialize', params: { protocolVersion: '1999-01-01' } });
+  ok(respBad && respBad.result && respBad.result.protocolVersion === '2025-06-18',
+    'initialize answers an unsupported version with the newest supported one', JSON.stringify(respBad));
   ok(resp.result.serverInfo && resp.result.serverInfo.name === 'effectsfinder-mcp', 'serverInfo present');
   ok(resp.result.capabilities && resp.result.capabilities.tools, 'tools capability declared');
 

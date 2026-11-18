@@ -170,9 +170,9 @@ Clip > Nest, но по-клипно, а не все выделенные в од
 
 ### Установка пакета команд отдельным установщиком
 
-`dist\EffectsFinder-Commands.exe` (сборка —
-`powershell -ExecutionPolicy Bypass -File scripts\build-commands-installer.ps1`)
-вшивает все команды из `com.effectsfinder\commands\` и ставит их в эту же
+`dist\EffectsFinder-Commands.exe` (распространяется готовым exe — его
+исходники в репозиторий не входят) вшивает все команды из
+`com.effectsfinder\commands\` и ставит их в эту же
 пользовательскую папку поверх уже установленного плагина — без его
 переустановки, перезапуска Premiere и записи в папку расширения (безопасно
 для подписанного ZXP). Заменяемые файлы с другими байтами бэкапятся в

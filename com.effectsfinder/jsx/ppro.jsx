@@ -1059,18 +1059,9 @@ $._EFF_ = {
     }
   },
 
-  savePrefs: function (jsonText) {
-    try {
-      var f = new File(EF_dataFolder().fsName + "/prefs.json");
-      f.encoding = "UTF-8";
-      if (!f.open("w")) return EF_err('Failed to write prefs.json');
-      f.write(String(jsonText));
-      f.close();
-      return EF_ok({ saved: true });
-    } catch (e) {
-      return EF_err('prefs: ' + e.toString());
-    }
-  },
+  /* savePrefs (a blind full-file write) was removed 2026-11-18: both
+     frontends write through patchPrefs (host-side read→merge→write), and
+     nothing ever called it. loadPrefs stays — readers and probes use it. */
 
   /*
    * Host-side prefs merge. Both frontends land here — the panel via

@@ -16,6 +16,17 @@ $appData = [Environment]::GetFolderPath('ApplicationData')
 $cepRoot = Join-Path $appData 'Adobe\CEP\extensions'
 $dst = Join-Path $cepRoot 'com.effectsfinder'
 
+# Stop the native hotkey helper BEFORE touching the tree: its exe lives inside
+# the extension folder, and while the process runs Windows locks the file — the
+# recursive copy below would die halfway (a mixed old/new tree), and Remove-Item
+# in the -Uninstall branch fails the same way (same block as uninstall.ps1).
+$helper = Get-Process -Name 'EffectsFinderShell','EffectsFinderHotkey' -ErrorAction SilentlyContinue
+if ($helper) {
+    $helper | Stop-Process -Force -ErrorAction SilentlyContinue
+    Start-Sleep -Milliseconds 400
+    Write-Host "Stopped the search window (EffectsFinderShell) — its files are being replaced."
+}
+
 if ($Uninstall) {
     $data = Join-Path $appData 'EffectsFinder'
     if (Test-Path $dst) {
@@ -52,7 +63,7 @@ Write-Host ""
 Write-Host "Done. Now:"
 Write-Host "  1. Restart Premiere Pro (extensions load only at startup)."
 Write-Host "  2. Press Ctrl+Space — the frameless search bar appears."
-Write-Host "  3. Settings (hotkey, scale, position, language): the 'Window > Extensions > Effects Finder' panel."
+Write-Host "  3. Settings (hotkey, scale, position): the 'Window > Extensions > Effects Finder' panel."
 Write-Host "  4. The search bar itself has no settings — only the search field, the favorites star and the clear button."
 Write-Host "     No tray icon: the window lives while Premiere is open."
 Write-Host ""

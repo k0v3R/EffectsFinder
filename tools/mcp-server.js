@@ -39,6 +39,14 @@ var EFFECTS_TIMEOUT_MS = 180000;
 var HEARTBEAT_MAX_AGE_MS = 5 * 60 * 1000;
 var POLL_MS = 100;
 var SERVER_INFO = { name: 'effectsfinder-mcp', version: '1.0.0' };
+/* Protocol versions this server speaks. The stdio base protocol subset it
+   implements (initialize / tools / ping over newline-delimited JSON-RPC) is
+   identical across these revisions, so all three are declared supported.
+   initialize echoes the client's version when it is in the list and
+   otherwise answers with the newest supported one (the MCP handshake rule)
+   — never a blind echo of an unknown version. */
+var SUPPORTED_PROTOCOL_VERSIONS = ['2024-11-05', '2025-03-26', '2025-06-18'];
+var LATEST_PROTOCOL_VERSION = SUPPORTED_PROTOCOL_VERSIONS[SUPPORTED_PROTOCOL_VERSIONS.length - 1];
 
 /* ---------- bridge client ---------- */
 
@@ -464,9 +472,9 @@ function createServer(bridge) {
 
     switch (msg.method) {
       case 'initialize':
-        var requested = msg.params && msg.params.protocolVersion ? String(msg.params.protocolVersion) : '2024-11-05';
+        var requested = msg.params && msg.params.protocolVersion ? String(msg.params.protocolVersion) : LATEST_PROTOCOL_VERSION;
         return Promise.resolve(respond({
-          protocolVersion: requested,
+          protocolVersion: SUPPORTED_PROTOCOL_VERSIONS.indexOf(requested) !== -1 ? requested : LATEST_PROTOCOL_VERSION,
           capabilities: { tools: {} },
           serverInfo: SERVER_INFO
         }));

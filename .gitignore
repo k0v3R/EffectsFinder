@@ -1,18 +1,13 @@
 # Генерируемое: ручные бэкапы (заменяются git-историей)
 backups/
 
-# Живой тестовый проект Premiere (Auto-Save, медиа, превью)
-premiereproject/
-
 # Скомпилированный вывод scripts/build-hotkey.ps1
 com.effectsfinder/hotkey/
 
-# Агентский скратч
+# Агентский скратч (сюда же перенесены premiereproject/, promo/ и
+# исключённые из git инсталляторные скрипты — 2026-11-18)
 .zcode/
 .zwork/
-
-# Промо (не часть проекта)
-promo/
 
 # Мусор
 Thumbs.db

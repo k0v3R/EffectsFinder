@@ -16,7 +16,6 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
-using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Globalization;
 using System.IO;
@@ -703,14 +702,9 @@ namespace EffectsFinder
 
                 webView.CoreWebView2.WebMessageReceived += OnWebMessage;
                 webView.CoreWebView2.ProcessFailed += OnProcessFailed;
-webView.CoreWebView2.NavigationCompleted += delegate
+                webView.CoreWebView2.NavigationCompleted += delegate
                 {
                     PageLoaded = true;
-                    /* Tell the page the current combos — the settings panel shows them. */
-                    PostToPage("{\"type\":\"hello\",\"version\":\"" + Program.AppVersion + "\",\"hotkey\":\"" +
-                        Bridge.EscapeJson(ActiveHotkey == null ? "" : ActiveHotkey.Label) +
-                        "\",\"hotkey2\":\"" +
-                        Bridge.EscapeJson(ActiveHotkey2 == null ? "" : ActiveHotkey2.Label) + "\"}");
                     /* Was Ctrl+Space pressed while the window was still starting — show now. */
                     TryPendingShow();
                 };
@@ -835,26 +829,6 @@ webView.CoreWebView2.NavigationCompleted += delegate
                     try { webView.ZoomFactor = factor; } catch { /* ignore */ }
                     ApplyRoundedRegion(); /* corner radius in page scale */
                 }
-            }
-            else if (type == "hotkey")
-            {
-                string modsText = JsonField(raw, "mods");
-                string vkText = JsonField(raw, "vk");
-                string label = JsonField(raw, "label");
-                bool slot2 = JsonField(raw, "slot") == "2";
-                uint mods = 0, vk = 0;
-                bool okMods = uint.TryParse(modsText, out mods);
-                bool okVk = uint.TryParse(vkText, out vk);
-                bool ok = okMods && okVk;
-                if (ok) ok = slot2 ? ApplyHotkey2(new HotkeySpec(mods, vk, label))
-                                   : ApplyHotkey(new HotkeySpec(mods, vk, label));
-                /* The error code is turned into a message by the page UI. */
-                string code = ok ? "" : (okMods && okVk ? "busy" : "badcombo");
-                HotkeySpec applied = slot2 ? ActiveHotkey2 : ActiveHotkey;
-                PostToPage("{\"type\":\"hotkeyResult\",\"ok\":" + (ok ? "true" : "false") +
-                           ",\"slot\":\"" + (slot2 ? "2" : "1") + "\"" +
-                           ",\"code\":\"" + code + "\"" +
-                           ",\"label\":\"" + Bridge.EscapeJson(applied == null ? "" : applied.Label) + "\"}");
             }
             else if (type == "position")
             {
@@ -1516,27 +1490,9 @@ webView.CoreWebView2.NavigationCompleted += delegate
             return true;
         }
 
-        /* A new combo from the settings: the hook reads ActiveHotkey; conflicts,
-           like with RegisterHotKey, no longer exist — no rollback needed. */
-        internal bool ApplyHotkey(HotkeySpec spec)
-        {
-            if (spec == null) return false;
-            ActiveHotkey = spec;
-            hotkeyHeld = false;
-            Program.Log(dataDir, "hotkey changed: " + spec.Label);
-            WriteHotkeyFiles(spec, "hotkey");
-            return true;
-        }
-
-        internal bool ApplyHotkey2(HotkeySpec spec)
-        {
-            if (spec == null) return false;
-            ActiveHotkey2 = spec;
-            hotkey2Held = false;
-            Program.Log(dataDir, "command hotkey changed: " + spec.Label);
-            WriteHotkeyFiles(spec, "hotkey2");
-            return true;
-        }
+        /* A new combo reaches the shell only through hotkey.txt/hotkey2.txt now
+           (saveHotkeyText on the panel side; the old in-message "hotkey" path
+           and its ApplyHotkey/ApplyHotkey2 handlers were dead code — removed). */
 
         private void WriteHotkeyFiles(HotkeySpec spec, string baseName)
         {

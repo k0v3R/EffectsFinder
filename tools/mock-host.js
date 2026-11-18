@@ -137,9 +137,6 @@ function respond(script) {
       }
     });
   }
-  if (/savePrefs/.test(script)) {
-    return JSON.stringify({ ok: true, data: { saved: true } });
-  }
   if (/typeof\s+\$\._EFF_/.test(script)) {
     return 'object';
   }

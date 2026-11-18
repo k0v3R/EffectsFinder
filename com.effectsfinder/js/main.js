@@ -1075,9 +1075,7 @@
       });
     }
 
-    /* Shell messages: re-read settings on show (they are changed in the panel).
-       The 'hello' message the shell sends first is ignored — the current combo
-       is read by the settings panel, not the window. */
+    /* Shell messages: re-read settings on show (they are changed in the panel). */
     if (state.shell && EFBridge.onMessage) {
       EFBridge.onMessage(function (msg) {
         if (msg.type === 'shown') {

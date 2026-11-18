@@ -86,27 +86,21 @@ powershell -ExecutionPolicy Bypass -File scripts\install.ps1
 «Удалить отмеченные» снимает только файлы пакета (после этого плагин снова
 отдаёт свои встроенные версии). Интерфейс установщика — английский.
 Консольно: `--install`, `--uninstall`,
-`--data <папка>` (переопределить цель). Сборка exe:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts\build-commands-installer.ps1
-```
+`--data <папка>` (переопределить цель). Установщик распространяется готовым
+exe: его исходники и сборочные скрипты в репозиторий не входят и
+используются вручную.
 
 ## Удаление
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\uninstall.ps1                 # панель, данные сохранить
 powershell -ExecutionPolicy Bypass -File scripts\uninstall.ps1 -Purge          # удалить всё (пользовательское место)
-powershell -ExecutionPolicy Bypass -File scripts\uninstall-complete.ps1        # полное удаление со всеми следами
 ```
 
-`uninstall-complete.ps1` удаляет расширение отовсюду — беззнаковую копию из
-`%APPDATA%\Adobe\CEP\extensions` и подписанные копии с уровня машины
-(`Program Files*\Common Files\Adobe\CEP\extensions`, сам запрашивает права
-через UAC), каталог данных `%APPDATA%\EffectsFinder`, кэши и логи CEP в `%TEMP%`
-и запись таба панели из раскладок воркспейса Premiere (только при закрытом
-Premiere). Проект и `.prproj` не трогаются. Опции: `-WhatIf` (показать без
-удаления), `-ClearMediaCache`, `-DisableDebugMode`. Скрипт идемпотентен.
+Расширение удаляется из `%APPDATA%\Adobe\CEP\extensions`, данные
+(`%APPDATA%\EffectsFinder`) по умолчанию сохраняются. Скрипт перед удалением
+останавливает запущенное окно поиска — его exe живёт внутри папки расширения
+и держит файлы залоченными.
 
 ---
 
@@ -312,11 +306,8 @@ com.effectsfinder/
 hotkey/EffectsFinderShell.cs          исходник оболочки (C#)
 scripts/build-hotkey.ps1              сборка оболочки (csc.exe + SDK из NuGet)
 scripts/build-zxp.ps1                 сборка подписанного ZXP (ZXPSignCmd)
-scripts/build-commands-installer.ps1  сборка dist\EffectsFinder-Commands.exe — установщик пакета команд
-scripts/CommandsInstaller.cs          исходник установщика команд (GUI + --install/--uninstall)
 scripts/install.ps1, uninstall.ps1    установка / удаление (пользовательское место)
-scripts/uninstall-complete.ps1        полное удаление: все места установки, данные, кэши, следы в раскладках
-tools/test-*.js                       12 тест-сюит (поиск, команды, мост, строки, команды расширения, MCP…)
+tools/test-*.js                       17 тест-сюит (поиск, команды, мост, строки, команды расширения, MCP…)
 tools/mcp-server.js                   MCP-сервер (stdio, без зависимостей) поверх файлового моста
 tools/mock-host.js                    эмулятор Premiere для проверки UI без Premiere
 ```
