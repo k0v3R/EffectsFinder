@@ -6,6 +6,7 @@ com.effectsfinder/hotkey/
 
 # Агентский скратч (сюда же перенесены premiereproject/, promo/ и
 # исключённые из git инсталляторные скрипты — 2026-11-18)
+.video_agent/
 .zcode/
 .zwork/
 
