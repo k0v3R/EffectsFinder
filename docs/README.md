@@ -45,11 +45,13 @@
   встроен, на части Windows 10 ставится бесплатно. Без него работает только
   докируемая CEP-панель.
 * macOS: работает CEP-панель; безрамочное окно пока только для Windows.
-* ⚠️ Adobe переводит Creative Cloud на UXP. Официальный план (блог Adobe
-  Developer, 24.09.2026): **ExtendScript переход не затрагивает**; Premiere
-  перестаёт принимать новые CEP-плагины в декабре 2027, CEP отключается по
-  умолчанию в декабре 2028, исключается из приложений с декабря 2029.
-  Существующие CEP-расширения (включая этот плагин) работают до этого срока.
+* ⚠️ Adobe переводит Creative Cloud на UXP. Официальный план ([блог Adobe
+  Developer, 24.09.2026](https://blog.developer.adobe.com/en/publish/2026/09/investing-in-the-future-of-creative-cloud-extensibility-uxp-comes-to-our-flagship-applications)):
+  **ExtendScript переход не затрагивает**; Adobe Marketplace перестаёт принимать
+  новые CEP-плагины для Premiere в декабре 2027 (на CEP вне Marketplace этот
+  рубеж не влияет), CEP отключается по умолчанию в декабре 2028, исключается
+  из приложений с декабря 2029. Существующие CEP-расширения работают до этого
+  срока (после декабря 2028 CEP можно включить обратно).
 
 ---
 
@@ -325,15 +327,24 @@ hotkey/EffectsFinderShell.cs          исходник оболочки (C#)
 scripts/build-hotkey.ps1              сборка оболочки (csc.exe + SDK из NuGet)
 scripts/build-zxp.ps1                 сборка подписанного ZXP (ZXPSignCmd)
 scripts/install.ps1, uninstall.ps1    установка / удаление (пользовательское место)
-tools/test-*.js                       17 тест-сюит (поиск, команды, мост, строки, команды расширения, MCP…)
+tools/test-*.js                       16 сюит + harness test-lib.js + test-plugin-installer
 tools/mcp-server.js                   MCP-сервер (stdio, без зависимостей) поверх файлового моста
 tools/mock-host.js                    эмулятор Premiere для проверки UI без Premiere
 ```
 
 Внутри папки расширения ничего не пишется.
 
-## Лицензия
+## Лицензия и правовой статус
 
-Код проекта — [MIT](../LICENSE). SDK WebView2 — Microsoft, BSD-3
-(текст в `com.effectsfinder/hotkey/webview2/`). QE DOM — недокументированный API
-Adobe: используйте на свой риск.
+* Код проекта — [MIT](../LICENSE). Проект не связан с Adobe, не одобрен и не
+  спонсируется Adobe. Adobe, Premiere Pro и Creative Cloud — товарные знаки
+  Adobe Inc.
+* SDK WebView2 — Microsoft, BSD-3: текст
+  [`com.effectsfinder/hotkey/webview2/LICENSE.txt`](../com.effectsfinder/hotkey/webview2/LICENSE.txt),
+  сторонние компоненты Microsoft — `NOTICE.txt` рядом. QE DOM —
+  недокументированный API Adobe: используйте на свой риск.
+* Пользовательские данные (избранное, недавние, настройки, логи) хранятся
+  только локально в `%APPDATA%\EffectsFinder`. Сетевых запросов в рантайме
+  нет. Хоткей — `WH_KEYBOARD_LL`, перехватывает только заданные сочетания
+  при активном окне Premiere или самого окна поиска; журнал нажатий не
+  ведётся.

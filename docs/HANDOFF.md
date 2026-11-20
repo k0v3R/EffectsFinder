@@ -1,5 +1,15 @@
 # EffectsFinder — handoff: the plugin (current state)
 
+> **2026-11-20.** Docs-only accuracy pass (no code changes): §2.6 command-row
+> text aligned with the 0.8.5 cmd favorites/recents (the "names only — no
+> favorite star / never written to favorites" sentence was stale); §8 install
+> notes re-pointed from 0.8.4/0.8.5 to 0.8.7; README test-suite count fixed
+> (16 suites + harness, not "17"); Adobe CEP wording aligned with the
+> 2026-09-24 blog (Marketplace submissions, not the app itself, stop in Dec
+> 2027; CEP outside the Marketplace is unaffected by that milestone) with the
+> source link; short legal/status section added to the README (no Adobe
+> affiliation, local-only data, WebView2 BSD-3 + NOTICE).
+
 > **2026-11-19.** Documentation pass (no code changes): CEP/UXP/ExtendScript
 > wording aligned with Adobe's 2026-09-24 announcement (ExtendScript is not
 > affected; Premiere CEP: new submissions Dec 2027, disabled by default
@@ -415,6 +425,8 @@
 > localized `badResponse` error (was a raw reply snippet — the drift the
 > audit flagged). The 25 s timeout being shorter than long QE operations
 > stays open (audit §2.2) — panel calls are cheap prefs ops, not affected.
+> (Historical: the shell-eval safety net was raised to 200 s on 2026-11-14 —
+> see the top entry; this paragraph describes the 2026-11-13 state.)
 
 > **2026-11-13.** Hotkey behavior change in
 > `hotkey/EffectsFinderShell.cs`: every press of either hotkey now
@@ -559,14 +571,22 @@ favorites and recents; settings live in a dockable CEP panel.
 * Compatibility: Premiere **2020 (14.0) — 2026 (26.x)**; the window needs the
   **WebView2 Runtime**; macOS — CEP panel only, the frameless window is
   Windows-only.
-* ⚠️ Adobe is moving Creative Cloud to UXP. Official plan (Adobe Developer
-  Blog, 2026-09-24): **ExtendScript is not affected** by the CEP retirement;
-  Premiere stops accepting new CEP Marketplace submissions in December 2027,
+* ⚠️ Adobe is moving Creative Cloud to UXP. Official plan ([Adobe Developer
+  Blog, 2026-09-24](https://blog.developer.adobe.com/en/publish/2026/09/investing-in-the-future-of-creative-cloud-extensibility-uxp-comes-to-our-flagship-applications)): **ExtendScript is not affected** by the CEP retirement;
+  Premiere stops accepting new CEP Marketplace submissions in December 2027
+  (CEP distributed outside the Marketplace is not affected by that milestone),
   CEP becomes disabled by default in December 2028, and CEP is removed from
   the apps starting December 2029. Existing CEP extensions keep working until
   then — a strategic risk, on a longer clock than the earlier "until September
   2026" wording.
 * Original author: **k0v3R** (github.com/k0v3R); the original code was 0.7.3.
+* This project is not affiliated with, endorsed by, or sponsored by Adobe.
+  Adobe, Premiere Pro and Creative Cloud are trademarks of Adobe Inc.
+* Runtime data stays local (`%APPDATA%\EffectsFinder`); the extension makes
+  no network requests. The hotkey is a `WH_KEYBOARD_LL` hook filtered to
+  Premiere / the search window; no key log is written. Project code is MIT;
+  the bundled WebView2 SDK is Microsoft BSD-3 (`hotkey/webview2/LICENSE.txt`
+  + `NOTICE.txt` inside the extension).
 
 ## 2. Current state — 0.8.0 changes (§2.1–2.4, history) + 0.8.2 transitions (§2.5) + command mode UI (§2.6) + 0.8.4 single-language UI (§2.7) + premiere-pro-mcp adoption (§2.13)
 
@@ -734,9 +754,11 @@ also had a Commands On/Off toggle — pref `commands` default true, panel block
   list failed to load. Commands render as pseudo-items `{k:'cmd', n}`
   through the normal search engine (kind filter `{cmd:true}`), so
   layout/initials tolerance works for free; the header uses the `group_cmd`
-  string (strings.js). Command rows are **names only** — no favorite star, no
-  description line (removed by user request 2026-11-06) — and commands are
-  never written to favorites/recents. The unrendered `desc`/`source` fields
+  string (strings.js). Command rows show the name and a command-favorite star (descriptions were
+  removed 2026-11-06; the ☆ returned in 0.8.5). Commands have their own
+  favorites/recents (`state.cmdFavs`/`state.cmdRecents`) — the 0.8.3
+  "never written to favorites/recents" rule is superseded. The unrendered
+  `desc`/`source` fields
   are gone from the protocol as well (2026-11-16): `listCommands` returns
   filenames only and never reads the .jsx contents.
 * **No command result is rendered anywhere** (user decision 2026-11-06, §7
@@ -1246,21 +1268,17 @@ by commits.
   commands, the missing `Remove Transitions` mock suite, the command
   backlog, the `qe.project.getSequenceAt` probe, the Unnest audio-nest e2e —
   live in **HANDOFF-COMMANDS.md §C**.
-* **Live-pending (shell/UI)**: the whole 0.8.4 is installed (2026-11-06,
-  user location; the English-only window and the always-on command mode
-  have since been in daily use). For 0.8.5 the window UI and the settings
-  panel are mock-browser-verified (2026-11-07: mode toggle, collapsed empty
-  state, cmd favorites/recents, ☆ rows, Esc cascade, panel capture, compact
-  hotkey fields, long-backslash icon) and the exe selftest passes (both
-  combos); **live-pending: `Alt+Space` end-to-end, `hotkey2.txt`
-  saving through the panel, cmd favs/recents in the live window**. Plus the
-  still-pending 0.8.2 items: window position (cursor/center/custom), the
-  transition semantics (all cut points of the selection), apply latency
-  after the performance fixes. The manual checklist is in
-  README.md. Premiere Pro 26.2.2 IS installed on this machine and the 0.8.5
-  extension is installed (user location; `install.ps1` re-run 2026-11-07 —
-  kill the running `EffectsFinderShell.exe` first, it holds the mutex and
-  the exe lock). **One full Premiere restart loads everything current**
+* **Live-pending (shell/UI)**: the tree is **0.8.7**. The installed
+  user-location copy is 0.8.7 only after the last `install.ps1` re-run
+  (kill the running `EffectsFinderShell.exe` first — it holds the mutex and
+  the exe lock). The English-only window, command mode, cmd favorites/recents
+  and the second hotkey have been in daily use since 0.8.5 (mock-browser
+  verified 2026-11-07); the 0.8.6/0.8.7 passes were hotkey reliability, the
+  panel restyle and version/docs work. Still worth the manual checklist in
+  docs/README.md after any reinstall: window position (cursor/center/custom),
+  transition semantics (all cut points of the selection), apply latency.
+  Premiere Pro 26.2.2 IS installed on this machine. **One full Premiere
+  restart loads everything current**
   (`ppro.jsx`, pages and shell exe; `?v=087` busts the CEP page cache) —
   until then the running Premiere keeps the previous host script, pages and
   exe in memory.

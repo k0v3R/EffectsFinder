@@ -125,7 +125,9 @@ Premiere; match names are only for scripted `qe.project.getVideoEffectByName` st
 ## 5. CEP vs UXP (context for the §8 strategic risk)
 
 * CEP + ExtendScript: broad API coverage (incl. QE DOM), but no project
-  creation. Adobe's September 2026 announcement: ExtendScript is **not**
+  creation. Adobe's September 2026 announcement ([UXP Comes to Our Flagship
+  Applications](https://blog.developer.adobe.com/en/publish/2026/09/investing-in-the-future-of-creative-cloud-extensibility-uxp-comes-to-our-flagship-applications)):
+  ExtendScript is **not**
   affected by the CEP retirement. CEP (Premiere): new Marketplace submissions
   stop December 2027, disabled by default December 2028, removed from the
   apps starting December 2029. Source: Adobe Developer Blog, 2026-09-24,
