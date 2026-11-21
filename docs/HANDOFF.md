@@ -1,5 +1,16 @@
 # EffectsFinder — handoff: the plugin (current state)
 
+> **2026-11-21.** `tools/test-plugin-installer.js` moved out of the
+> repository to the external tooling (`.zwork\scripts\`, alongside the
+> installer sources it tests — external since 8caadc5). With no local exe
+> the suite exited on its first `existsSync` check with zero assertions —
+> a permanent expected-red in every run for no signal. Repo runs are now
+> **16 suites, all green**; the suite runs manually against a freshly
+> built `dist\EffectsFinder-Plugin.exe` (paths adjusted for the new home:
+> repo root two levels up, harness from `../../tools/`, a clear FAIL
+> message when started from the wrong directory). Docs counters synced
+> (README status + file map, §5, §5.1). No code changes.
+
 > **2026-11-20.** Docs-only accuracy pass (no code changes): §2.6 command-row
 > text aligned with the 0.8.5 cmd favorites/recents (the "names only — no
 > favorite star / never written to favorites" sentence was stale); §8 install
@@ -50,11 +61,12 @@
 > manually; docs scrubbed of their references — §4, §5, §5.1). The
 > installer exes (`dist\EffectsFinder-Plugin.exe`,
 > `dist\EffectsFinder-Commands.exe`) remain the external distribution
-> artifacts; `tools/test-plugin-installer.js` still verifies one when
-> present. Verified: 16/17 suites green (plugin-installer = no exe, as
-> expected), the plugin-installer source checked by a C#5 stub compile,
-> shell rebuilt + `--selftest` green. AUDIT.md/AUDIT-COMMANDS.md deleted
-> (user request, same day).
+> artifacts; the CLI suite (`test-plugin-installer.js`) verified one when
+> present — it moved to the external tooling on 2026-11-21 (see the top
+> entry). Verified: 16/17 suites green at the time (plugin-installer = no
+> exe, as expected), the plugin-installer source checked by a C#5 stub
+> compile, shell rebuilt + `--selftest` green. AUDIT.md/AUDIT-COMMANDS.md
+> deleted (user request, same day).
 
 > **2026-11-16 (5).** Panel hotkey-capture hint renamed (committed as
 > 30e1eab = tag v0.8.7; no version changes): `notePressKeys` in
@@ -1148,9 +1160,6 @@ tools/mock-host.js                    Premiere mock for UI checks without Premie
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\build-hotkey.ps1              # rebuild the exe
 powershell -ExecutionPolicy Bypass -File scripts\build-hotkey.ps1 --selftest   # GUI self-test → selftest.txt + shell-selftest.png
-node tools\test-plugin-installer.js   # 26 CLI tests for the external dist\EffectsFinder-Plugin.exe
-                                      #   (installs/updates/repairs/uninstalls via --ext-root/--data temp dirs,
-                                      #   never the real %APPDATA% or registry; fails cleanly when the exe is absent)
 node tools\test-search.js      # 75 tests
 node tools\test-commands.js    # 34 tests (incl. the "all" show-all keyword)
 node tools\test-modes.js       # 63 tests (window mode state machine)
@@ -1179,9 +1188,10 @@ extension tree minus `commands/`) and `dist\EffectsFinder-Commands.exe`
 scripts are not part of this repository — they are kept and used manually
 (since 2026-11-18). The exes behave like the repo scripts (same targets,
 backups, PlayerDebugMode handling; `--ext-root` redirects the CEP root and
-skips the registry write — required for tests). `tools/test-plugin-installer.js`
-(26 CLI checks) verifies a locally present `EffectsFinder-Plugin.exe` and
-fails cleanly when it is absent. No installer version anywhere — see
+skips the registry write — required for tests). The installer's CLI test
+suite (26 checks, `test-plugin-installer.js`) travels with the external
+tooling since 2026-11-21 — run it manually from `.zwork\scripts\` after
+building the exe. No installer version anywhere — see
 HANDOFF-COMMANDS.md §2.15 for the commands-pack exe.
 
 

@@ -248,8 +248,8 @@ Ctrl+Space
 
 ## Статус проверок
 
-Все юнит-сюиты зелёные: **828 тестов** в 16 сюитах (плюс harness `test-lib.js`
-и `test-plugin-installer`, который без внешнего exe ожидаемо падает): поиск 75,
+Все юнит-сюиты зелёные: **828 тестов** в 16 сюитах (плюс harness `test-lib.js`):
+поиск 75,
 команды 34, режимы 63, мост лаунчера 37, мост страницы 9, строки 4, smart-bins
 189, auto-bins 73, smart-nest 66, close-gaps 34, remove-effects 35, unnest 62,
 mcp-server 57, ppro-listkind 39, ppro-apply 24, ppro-prefs 27. Встроенные
@@ -327,7 +327,7 @@ hotkey/EffectsFinderShell.cs          исходник оболочки (C#)
 scripts/build-hotkey.ps1              сборка оболочки (csc.exe + SDK из NuGet)
 scripts/build-zxp.ps1                 сборка подписанного ZXP (ZXPSignCmd)
 scripts/install.ps1, uninstall.ps1    установка / удаление (пользовательское место)
-tools/test-*.js                       16 сюит + harness test-lib.js + test-plugin-installer
+tools/test-*.js                       16 сюит + harness test-lib.js
 tools/mcp-server.js                   MCP-сервер (stdio, без зависимостей) поверх файлового моста
 tools/mock-host.js                    эмулятор Premiere для проверки UI без Premiere
 ```
