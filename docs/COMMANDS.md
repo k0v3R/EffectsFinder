@@ -1,182 +1,105 @@
-# Команды Effects Finder
+# Commands
 
-Команда — это `.jsx`-скрипт, который запускается из окна поиска в **режиме
-команд**. Встроенные команды лежат в `com.effectsfinder\commands\`,
-пользовательские — в `%APPDATA%\EffectsFinder\commands\`; файл с тем же
-именем перекрывает встроенный. Список команд перечитывается при каждом
-открытии окна.
+A command is a `.jsx` script run from the search window in **command mode**. Built-in commands live in `com.effectsfinder\commands\`. User commands live in `%APPDATA%\EffectsFinder\commands\`. A user file with the same name overrides the built-in. The list is re-read every time the window opens.
 
-Как войти в режим команд: клик по значку лупы слева в строке поиска (значок
-меняется на `\`), клавиша `` ` `` или глобальный хоткей `Alt+Space` (по
-умолчанию) — окно открывается сразу в режиме команд. Ввод фильтрует команды,
-слово `all` показывает весь список, двойной клик по пустому полю — недавние
-команды, кнопка-звезда — избранное (списки отдельные от эффектных). Запуск —
-`Enter` или клик по строке. После успешного выполнения окно закрывается без
-сообщений (результаты команд не показываются — так задумано); при ошибке
-окно остаётся открытым.
+## Open command mode
 
-## Кратко
+Any of:
 
-| Команда | Что делает |
+- click the magnifier icon on the left of the search field (it becomes a `\`);
+- press `` ` `` (the physical key; `ё` on a Russian layout);
+- the command hotkey, default `Alt+Space` — the window opens directly in command mode.
+
+Typing filters commands. `all` shows the full list (any case, any layout). Double-click the empty field for recent commands; the star is command favorites — separate lists from the effect ones. `Enter` or a click runs the command. After a successful run the window closes. On failure it stays open. Command results are not displayed.
+
+## Built-in commands
+
+| Command | What it does |
 |---|---|
-| **Smart Bins** | Раскладывает источники панели проекта по смысловым бинам-категориям (секвенции / видео / графика / картинки / аудио / прочее); аудио сортируется по типу: музыка, SFX, голос, извлечённое. Таймлайн не трогает. |
-| **Auto Bins** | Та же раскладка, но классификация строго по расширениям файлов; бины без нумерации. |
-| **Smart Nest** | Каждый выделенный клип таймлайна заворачивает в отдельную вложенную секвенцию (нест) с именем клипа; созданные несты собирает в бин `Smart Nest` в корне проекта. |
-| **Unnest** | Обратное к Smart Nest: растворяет выделенные несты на месте — клипы гнезда встают на прежние позиции таймлайна, экземпляр гнезда удаляется, само гнездо остаётся в проекте. |
-| **Remove Transitions** | Удаляет видео- и аудиопереходы, касающиеся выделенных клипов: на стыках выделения (начало, склейки, конец). Клипы не сдвигаются. |
-| **Close Gaps** | Закрывает пустоты между клипами на каждом выделенном треке: клипы после пустоты сдвигаются влево встык. |
-| **Remove Effects** | Снимает все наложенные эффекты с выделенных клипов (видео и аудио); фиксированные компоненты Opacity/Motion остаются. |
-
----
+| **Smart Bins** | Sorts project-panel sources into numbered category bins (sequences / video / graphics / images / audio / other). Audio is routed to music, SFX, voice, or extracted. The timeline is untouched. |
+| **Auto Bins** | The same layout, classified strictly by file extension. Unnumbered bins. |
+| **Smart Nest** | Wraps each selected timeline clip into its own nested sequence named after the clip; created nests go into a `Smart Nest` bin at the project root. |
+| **Unnest** | Inverse of Smart Nest: dissolves selected nests in place — nest clips land on the parent timeline, the instance is removed, the nest stays in the project. |
+| **Remove Transitions** | Removes video and audio transitions that touch selected clips (start, joints, end of the selection). Clips do not move. |
+| **Close Gaps** | Closes gaps between clips on each selected track: clips after a gap slide left to butt against the previous clip. |
+| **Remove Effects** | Strips all injected effects from selected clips (video and audio). Fixed Opacity/Motion components survive. |
 
 ## Smart Bins
 
-Раскладка содержимого **панели проекта** по плоским бинам с точкой в имени
-(таймлайн не затрагивается):
+Project-panel sort into flat dotted bins:
 
-* `0. Sequences` — все секвенции, кроме вложенных;
-* `1. Video`, `3. Images` — по расширению;
-* `2. Graphics` — `.aep`/`.aepx` (подпапка `1. Aep`), `.mogrt` и
-  импортированные .mogrt-шаблоны (подпапка `2. Mogrt`), файлы с графическими
-  ключевыми словами в имени (заставка, отбивка, перебивка, интро, аутро,
-  графика, рендер, intro, outro, packshot, render, logo, титр, matte, матте…);
-  ключевые слова действуют только на файлы с расширением — премьеровские
-  Color Matte без расширения остаются в `2. Premiere Items`;
-* `4. Audio` — упорядоченный каскад без пересечений, каждый файл попадает
-  ровно в одно место: вывод «Extract Audio» (`…_Audio Extracted.wav`) —
-  `3. Audio Extracted`; голос/речь — корень `4. Audio`; решающие sfx-токены
-  (`sfx`/`fx`/`snd`/`сфх`, «sound effect») и слова-эффекты (whoosh, impact,
-  riser, взрыв, переход…) — `2. SFX`; музыка (маска
-  «исполнитель - произведение» / «произведение - исполнитель», feat.,
-  remix, жанры, bpm, музыка, песня…) — `1. Music`; остальное аудио — корень;
-* `9. Other` — вложенные секвенции (`1. Nested Sequences`), айтемы Premiere
-  без расширения — аджастменты, колор-матте, титры (`2. Premiere Items`),
-  файлы с неизвестным расширением — корень.
+- `0. Sequences` — all sequences except nested;
+- `1. Video`, `3. Images` — by extension;
+- `2. Graphics` — `.aep` / `.aepx` (subfolder `1. Aep`), `.mogrt` and imported mogrt templates (subfolder `2. Mogrt`), files with graphics keywords in the name (заставка, отбивка, перебивка, интро, аутро, графика, рендер, intro, outro, packshot, render, logo, титр, matte, матте…). Keywords apply only to files that have an extension — Premiere Color Mattes without an extension stay in `2. Premiere Items`;
+- `4. Audio` — ordered cascade, each file lands in exactly one place: Extract Audio output (`…_Audio Extracted.wav`) → `3. Audio Extracted`; voice/speech → `4. Audio` root; decisive sfx tokens (`sfx`/`fx`/`snd`/`сфх`, "sound effect") and effect words (whoosh, impact, riser, взрыв, переход…) → `2. SFX`; music (artist - title mask, feat., remix, genres, bpm, музыка, песня…) → `1. Music`; the rest → root;
+- `9. Other` — nested sequences (`1. Nested Sequences`), extensionless Premiere items — adjustment layers, color mattes, titles (`2. Premiere Items`), unknown extensions → root.
 
-Правила:
+Rules:
 
-* все 13 папок (6 категорий + 7 сервис-подпапок) создаются при каждом
-  запуске, даже пустые;
-* папка, где всё содержимое одной категории, переезжает целиком; смешанная —
-  делится: оригинал уезжает с категорией большинства, остальные категории
-  получают копию-зеркало со своими файлами (структура подпапок сохраняется);
-* содержимое папок команды (бинов-категорий и сервис-подпапок) никогда
-  не пересортировывается — команду можно запускать повторно; ошибочно
-  разложённое остаётся как есть (самолечение есть только у Auto Bins);
-* три бина-«почтовых ящика» разбираются особо: **MotionBro** (звук — в
-  `4. Audio/2. SFX/MotionBro/…` со своей структурой подпапок), **Smart
-  Nest** (несты — в `9. Other/1. Nested Sequences/Smart Nest/…`), **Motion
-  Graphics Template Media** (медиа .mogrt-шаблонов — плоско в
-  `2. Graphics/2. Mogrt`). Когда всё перенесено без ошибок, пустой ящик
-  удаляется — плагин или команда создадут его заново при следующем
-  импорте/запуске.
+- all 13 folders (6 categories + 7 service subfolders) are created on every run, even empty ones;
+- a folder whose contents are all one category moves whole; a mixed folder splits: the original goes with the majority category, other categories get a mirror copy with their files (subfolder structure preserved);
+- contents of the command's own bins are never re-sorted — the command is safe to re-run; a misfile stays as is (Auto Bins does self-heal);
+- three inbox bins are handled specially: **MotionBro** (sound → `4. Audio/2. SFX/MotionBro/…` with subfolder structure), **Smart Nest** (nests → `9. Other/1. Nested Sequences/Smart Nest/…`), **Motion Graphics Template Media** (mogrt media → flat into `2. Graphics/2. Mogrt`). Once everything has moved without errors, the empty inbox is deleted — the plugin or the command will recreate it.
 
 ## Auto Bins
 
-Та же механика (плоские бины, безопасный повторный запуск, целые папки и
-зеркала, самолечение, создание всех папок даже пустых), но классификация
-только по расширениям: `Video`, `Audio`, `Images`, `Graphics`
-(`.aep`/`.aepx`/`.mogrt` и импортированные .mogrt без расширения),
-`Sequences`, `Nested Sequences` (по названию), `Premiere Items`
-(аджастмент-слои, колор-матте и всё без расширения), `Other` (`.prproj` и
-прочее). Ключевых слов, музыкальной маски и анализа длительности нет.
-Нумерованные бины Smart Bins для Auto Bins — обычные пользовательские папки
-(и наоборот): раскладку определяет команда, запущенная последней.
+The same mechanics (flat bins, safe re-runs, whole folders and mirrors, self-healing, all folders created even when empty), but classification is extension-only: `Video`, `Audio`, `Images`, `Graphics` (`.aep`/`.aepx`/`.mogrt` and imported mogrt without an extension), `Sequences`, `Nested Sequences` (by name), `Premiere Items` (adjustment layers, color mattes, anything with no extension), `Other` (`.prproj` and unknown). No keywords, no music mask, no duration. Numbered Smart-Bins bins are ordinary user folders for Auto Bins, and the other way around — the last command run defines the layout.
 
 ## Smart Nest
 
-Каждый выделенный клип таймлайна становится отдельным нестом (как
-Clip > Nest, но по-клипно, а не все выделенные в один); нест называется
-именем клипа, все созданные несты переносятся в бин `Smart Nest` в корне
-проекта.
+Each selected timeline clip becomes its own nest (like Clip > Nest, but per clip, not all selected into one). The nest is named after the clip; created nests move into a `Smart Nest` bin at the project root.
 
-* связанные видео+аудио, выделенные вместе, попадают в один нест;
-* если выделена только одна половина связки — в нест уходит только она,
-  вторая половина остаётся на таймлайне нетронутой;
-* чужие клипы в диапазоне (подложка-музыка и т.п.) остаются на таймлайне
-  нетронутыми — существующие дорожки никогда не перетираются; если все
-  дорожки нужного типа заняты, команда временно добавляет пустой трек и
-  убирает его обратно;
-* тримы, эффекты и скорость клипа сохраняются внутри неста;
-* имена-дубликаты получают суффикс ` 2`, ` 3`;
-* точки in/out секвенции и выделение восстанавливаются;
-* Ctrl+Z откатывает прогон по шагам.
+- Linked video+audio selected together go into one nest.
+- If only one half of a linked pair is selected, only that half is nested; the other half stays untouched.
+- Foreign clips in the range (a music bed, and similar) stay on the timeline — existing tracks are never overwritten. If every track of the needed type is busy, the command temporarily adds an empty track and removes it afterwards.
+- Trims, effects, and speed are preserved inside the nest.
+- Duplicate names get a ` 2`, ` 3` suffix.
+- Sequence in/out points and the selection are restored.
+- `Ctrl+Z` undoes a run step by step.
 
 ## Unnest
 
-Обратное к Smart Nest: для каждого выделенного клипа-неста содержимое гнезда
-переставляется в родительскую секвенцию на те же позиции таймлайна, а
-экземпляр гнезда удаляется.
+Inverse of Smart Nest: for each selected nest instance, the nest's clips are placed back into the parent sequence at the same timeline positions, and the instance is removed.
 
-* дорожка гнезда i → дорожка инстанса +i (нижний слой остаётся на дорожке
-  экземпляра);
-* подрезанные окна отображаются честно — клипы гнезда ставятся с их
-  исходными in/out в пределах окна инстанса;
-* ретаймнутые гнёзда пропускаются (окно остаётся открытым);
-* гнездо остаётся в проекте, как у родного Unnest;
-* таймлайн-эффекты с ключевыми кадрами и скорость при этом не переносятся;
-* Ctrl+Z откатывает по шагам.
+- Nest track `i` → instance track `+i` (the bottom layer stays on the instance's track).
+- Trimmed windows map honestly — nest clips are placed with their original in/out inside the instance window.
+- Retimed nests are skipped (the window stays open).
+- The nest stays in the project, like native Unnest.
+- Timeline effects with keyframes and speed do not transfer.
+- `Ctrl+Z` undoes step by step.
 
 ## Remove Transitions
 
-Удаляет переходы, касающиеся выделения: на каждом треке, где есть хотя бы
-один выделенный клип, снимаются все переходы того же трека, чей диапазон
-пересекается с диапазоном выделенного клипа — переходы на стыках выделения
-(начало, склейки, конец).
+Removes transitions that touch the selection: on each track that has at least one selected clip, all transitions of that track whose span intersects a selected clip's span — the start, joints, and end of the selection.
 
-* чужие треки и треки без выделения не затрагиваются, залоченные
-  пропускаются;
-* удаление без рипла — клипы остаются на своих местах;
-* выделения нет — окно остаётся открытым (честный отказ);
-* каждый удалённый переход — отдельный шаг Ctrl+Z.
+- Other tracks, and tracks without a selection, are untouched; locked tracks are skipped.
+- Removal is non-ripple — clips stay where they are.
+- No selection → the window stays open (honest refusal).
+- Each removed transition is one `Ctrl+Z` step.
 
 ## Close Gaps
 
-Закрывает пустоты между клипами: на каждом незалоченном треке (видео и
-аудио), где есть хотя бы один выделенный клип, все клипы после первой
-пустоты сдвигаются влево встык.
+Closes gaps between clips: on each unlocked track (video and audio) that has at least one selected clip, all clips after the first gap slide left to butt together.
 
-* первый клип — якорь: пустота до него (голова трека) не трогается;
-* каждый выделенный трек закрывается независимо: связанные треки без
-  собственного выделения не затрагиваются;
-* наложения клипов пропускаются;
-* переходы на границах сдвинутых клипов не переносятся — если мешают,
-  сначала прогнать Remove Transitions;
-* одна закрытая пустота — один шаг Ctrl+Z; выделения нет — окно остаётся
-  открытым.
+- The first clip is the anchor: a gap before it (the head of the track) stays.
+- Each selected track closes independently: linked tracks without their own selection are untouched.
+- Overlaps are skipped.
+- Transitions at moved boundaries are not moved — run Remove Transitions first if they get in the way.
+- One closed gap is one `Ctrl+Z` step. No selection → the window stays open.
 
 ## Remove Effects
 
-Снимает все наложенные эффекты с выделенных клипов (видео и аудио) — как
-ручное «Remove Effects» на каждом клипе.
+Strips all injected effects from selected clips (video and audio) — like manual Remove Effects on each clip.
 
-* фиксированные компоненты клипа (`AE.ADBE Opacity` / `AE.ADBE Motion`)
-  остаются на месте;
-* залоченные треки пропускаются;
-* QE-клип ищется по совпадению `start.ticks` с пропуском пустот (QE считает
-  гэпы отдельными айтемами — сырые индексы DOM и QE расходятся на треках с
-  пустотами); несовпадение имени между DOM и QE — второй барьер, клип
-  пропускается с честным отчётом;
-* один клип — один шаг Ctrl+Z; выделения нет — окно остаётся открытым.
+- Fixed clip components (`AE.ADBE Opacity` / `AE.ADBE Motion`) stay.
+- Locked tracks are skipped.
+- The QE clip is found by matching `start.ticks`, skipping gaps (QE counts gaps as items — raw DOM and QE indexes diverge on gapped tracks). A name mismatch between DOM and QE is the second barrier; the clip is skipped with an honest report.
+- One clip is one `Ctrl+Z` step. No selection → the window stays open.
 
-## Пользовательские команды
+## User commands
 
-Положите `.jsx`-файл в `%APPDATA%\EffectsFinder\commands\` — он появится в
-списке при следующем открытии окна. Имя файла (без `.jsx`) — имя команды;
-файл с именем встроенной команды перекроет её. Тело файла выполняется как
-скрипт; результат — `return { ok: true, message: '…' }` или просто
-`return 'строка'`; `ok: false` оставит окно открытым. `message` нигде не
-показывается — это только данные ответа.
+Put a `.jsx` file in `%APPDATA%\EffectsFinder\commands\`. It appears in the list the next time the window opens. The filename without `.jsx` is the command name. A file named like a built-in overrides it. The file body runs as a script; return `{ ok: true, message: '…' }` or just `return 'a string'`. `ok: false` leaves the window open. `message` is never displayed — it is reply data only.
 
-### Установка пакета команд отдельным установщиком
+## Commands-pack installer
 
-`dist\EffectsFinder-Commands.exe` (распространяется готовым exe — его
-исходники в репозиторий не входят) вшивает все команды из
-`com.effectsfinder\commands\` и ставит их в эту же
-пользовательскую папку поверх уже установленного плагина — без его
-переустановки, перезапуска Premiere и записи в папку расширения (безопасно
-для подписанного ZXP). Заменяемые файлы с другими байтами бэкапятся в
-`%APPDATA%\EffectsFinder\commands-backup\<дата>\`; «Удалить отмеченные»
-(консольно `--uninstall`) снимает только файлы пакета — встроенные версии
-обновлённого плагина снова вступают в силу. Консольные ключи: `--install`,
-`--uninstall`, `--data <папка>`. Интерфейс установщика — английский.
+`dist\EffectsFinder-Commands.exe` (distributed as a ready exe; sources are not in this repository) embeds every command from `com.effectsfinder\commands\` and installs them into the user folder over an already-installed plugin — no plugin reinstall, no Premiere restart, no write into the extension folder (safe on a signed ZXP). Replaced files with different bytes are backed up to `%APPDATA%\EffectsFinder\commands-backup\<date>\`. Uninstall (`--uninstall` or the marked rows in the GUI) removes only the pack's files — the updated plugin's built-ins take effect again. CLI: `--install`, `--uninstall`, `--data <folder>`. The installer UI is English.

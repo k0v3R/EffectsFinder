@@ -5,16 +5,16 @@
 > community QE DOM docs, Adobe's CEP PProPanel samples and the UXP-based adb-mcp.
 > **This is third-party knowledge, not our live verification** — everything not
 > yet probed on this machine is marked **[needs live probe on 26.2.2]**.
-> Facts we already verified ourselves carry a `§` reference into the handoff
-> (docs/HANDOFF.md — the plugin; docs/HANDOFF-COMMANDS.md — the command
-> scripts; the § numbering spans both files).
+> Facts we already verified ourselves carry a pointer into the handoffs
+> (docs/HANDOFF-COMMANDS.md — command scripts, by command name;
+> ARCHITECTURE.md — apply chain and mailbox).
 
 ## 1. QE DOM essentials
 
 * QE DOM is undocumented by Adobe; entry point is **`app.enableQE()`**, then the
   `qe` global appears. Our `jsx/ppro.jsx` already uses it.
 * A sequence is visible to QE only while it is `proj.activeSequence` (confirmed
-  by our own probe, HANDOFF-COMMANDS.md §2.9).
+  by our own probe, HANDOFF-COMMANDS.md → Smart Nest).
 
 **QE global (`qe`)** [needs live probe]:
 `qe.project`, `qe.getSequencePresets()`, `qe.newProject(path)`, `qe.open(path, showUI)`,
@@ -31,23 +31,23 @@ Not implemented by premiere-pro-mcp: `newSequence(name, presetPath)`,
 
 **QE sequence (`qeSeq`)** [needs live probe]:
 `getVideoTrackAt(idx)`, `getAudioTrackAt(idx)`,
-`addTracks(vNum, aNum, aMono, a5_1, aAdaptive)` — our own probe (§2.9) found a
+`addTracks(vNum, aNum, aMono, a5_1, aAdaptive)` — our own probe (Smart Nest) found a
 different live signature on 26.2.2: `addTracks(videoCount, audioCount)`, inserting
 at **index 0**; trust the probe, not this list.
 `removeTracks(vIdx, aIdx, aMonoIdx, a5_1Idx)` — listed as unimplemented/removed
 (the doc excludes `qeSeq.removeTracks()` as risky).
-Also (our own probes): `removeEmptyAudioTracks`, `removeEmptyVideoTracks` (§2.9).
+Also (our own probes): `removeEmptyAudioTracks`, `removeEmptyVideoTracks` (Smart Nest).
 
-## 2. Track item editing (the powerful part)
+## 2. Track item editing
 
-DOM `trackItem` (officially documented, our §2.9/§2.10 experience in parens):
+DOM `trackItem` (officially documented; our Smart Nest / Remove Transitions experience in parens):
 
 | Method | Notes |
 |---|---|
 | `seq.insertClip(item, time, vTrack, aTrack)` | insert (ripple) |
-| `seq.overwriteClip(item, time, vTrack, aTrack)` | 4-arg form verified by us (§2.9); `-1` track index silently fails |
-| `clip.remove(inRipple, inAlignToVideo)` | matches our probe: `remove(false, false)` = non-ripple (§2.9); 0/1-arg forms throw "Not Enough Parameters" |
-| `clip.move(newInPoint)` | **live-verified 26.2.2: a RELATIVE shift** — `start += arg`, `end += arg` (an "absolute" target landed at `start + target`; consecutive moves add up). Place at P with `move(Time(P − start))`. Used by Close Gaps (§2.11) |
+| `seq.overwriteClip(item, time, vTrack, aTrack)` | 4-arg form verified by us (Smart Nest); `-1` track index silently fails |
+| `clip.remove(inRipple, inAlignToVideo)` | matches our probe: `remove(false, false)` = non-ripple (Smart Nest); 0/1-arg forms throw "Not Enough Parameters" |
+| `clip.move(newInPoint)` | **live-verified 26.2.2: a RELATIVE shift** — `start += arg`, `end += arg` (an "absolute" target landed at `start + target`; consecutive moves add up). Place at P with `move(Time(P − start))`. Used by Close Gaps |
 | `clip.getSpeed()` / `clip.isSpeedReversed()` | [needs live probe] |
 
 QE `trackItem` (all **[needs live probe]** unless noted):
@@ -56,7 +56,7 @@ QE `trackItem` (all **[needs live probe]** unless noted):
 |---|---|
 | `addVideoEffect(effect)` / `addAudioEffect(effect)` | the doc applies effects via QE with match-name objects; our `apply` uses the same path |
 | `addTransition(transition, …)` | see transition names below |
-| `removeEffects()` | **live-verified 26.2.2**: strips the injected effects and KEEPS the fixed `AE.ADBE Opacity`/`AE.ADBE Motion` components — the only removal path (DOM `components[i].remove` is `undefined`, §2.10); implemented as Remove Effects (§2.12) |
+| `removeEffects()` | **live-verified 26.2.2**: strips the injected effects and KEEPS the fixed `AE.ADBE Opacity`/`AE.ADBE Motion` components — the only removal path (DOM `components[i].remove` is `undefined`, Remove Transitions); implemented as Remove Effects |
 | `remove()`, `rippleDelete()` | `rippleDelete()` = remove and close the gap — candidate base for a "Close Gaps" command |
 | `roll(newTime)`, `slide(offset)`, `slip(offset)` | trim edits [needs live probe] |
 | `setSpeed(speed, …)`, `setReverse(reverse)` | speed control [needs live probe] |
@@ -73,19 +73,18 @@ Interpolation type codes: **0 = Linear, 4 = Hold, 5 = Bezier**.
 **More 26.2.2 probe facts (2026-11-09, Close Gaps / Remove Effects sessions):**
 
 * `seq.selection` READ throws `TypeError: undefined is not an object` —
-  selection is written via `setSelection`/`setSelected` (§2.10) but read back
+  selection is written via `setSelection`/`setSelected` (Remove Transitions) but read back
   per clip with `clip.isSelected()` (a function).
 * DOM `component.name` and `component.enabled` are `undefined` on 26.2.2 —
   only `matchName` identifies a component.
 * 26.x can emit new-style match names: a QE effect resolved by the name
   "Gaussian Blur" landed as `AE.Impact_Blur_FX`, not the classic
-  `AE.ADBE Gaussian Blur 2` from the §3 catalogue — never hardcode
+  `AE.ADBE Gaussian Blur 2` from the catalogue above — never hardcode
   match-name expectations across versions.
 
 ## 3. Catalogues
 
-**Known effect match names** (for QE effect application by name; our own rule
-§7.4 stays: never hardcode the visible list — the panel always reads names from
+**Known effect match names** (for QE effect application by name; the AGENTS.md rule stays: never hardcode the visible list — the panel always reads names from
 Premiere; match names are only for scripted `qe.project.getVideoEffectByName` style calls):
 
 | Match name | Effect | Properties |
@@ -122,7 +121,7 @@ Premiere; match names are only for scripted `qe.project.getVideoEffectByName` st
 * Deliberately excluded by premiere-pro-mcp as dangerous: `app.quit()`,
   `qeSeq.removeTracks()`.
 
-## 5. CEP vs UXP (context for the §8 strategic risk)
+## 5. CEP vs UXP (context for the strategic risk)
 
 * CEP + ExtendScript: broad API coverage (incl. QE DOM), but no project
   creation. Adobe's September 2026 announcement ([UXP Comes to Our Flagship
@@ -160,8 +159,8 @@ throttling flags, request deleted before execution.
 ## 7. leancoderkavy/premiere-pro-mcp field reports (2026-11-09)
 
 > From the limitation ledger and docs of [leancoderkavy/premiere-pro-mcp](https://github.com/leancoderkavy/premiere-pro-mcp)
-> (MIT, npm v1.30.0, 447 tools / 68 modules; the project our HANDOFF-COMMANDS.md §2.10
-> already cited). Third-party host reports, not our verification — treat the
+> (MIT, npm v1.30.0, 447 tools / 68 modules; the project that also supplied
+> the Remove Transitions removal path). Third-party host reports, not our verification — treat the
 > same way as §1–5. Their verification vocabulary is worth adopting as
 > terminology: `verified` (readback confirmed), `committed_unverified`
 > (accepted, readback unavailable), `requested_unverified` (dispatched, no
@@ -198,13 +197,13 @@ throttling flags, request deleted before execution.
   Premiere** (#729 — we never relink, keep it that way); `exportFramePNG`
   writes straight-alpha RGBA, so stills must be composited over black before
   any brightness measurement.
-* UXP intel (for the §8 strategic risk): even in this most-mature project
+* UXP intel (for the strategic risk in docs/HANDOFF.md): even in this most-mature project
   the UXP surface is narrow — 98 of 543 tools (work area, transcripts,
   encoder, markers, subclips, AAF export…); QE/CEP remains the workhorse.
   Their `uxp-plugin/` + `docs/uxp-capability-foundation.md` are the map for
   a future migration; `docs/adobe-uxp-26.3/26.5-coverage.md` track the
   documented-API drift per release.
-* Engineering patterns adopted into `tools/mcp-server.js` (HANDOFF.md §2.13):
+* Engineering patterns adopted into `tools/mcp-server.js` (ARCHITECTURE.md, mailbox):
   idempotency replay (`operationId` → LRU cache of completed results,
   `replayed: true` on repeat, cap 256 — their constant) and an
   expected-identity guard (their `expected_project_path`/`expected_target`;
@@ -217,11 +216,11 @@ throttling flags, request deleted before execution.
 > three), mainly its `KNOWN_ISSUES.md` (live sweep 2026-03-04 on Premiere
 > 26.0.2: 43 tools live-executed). The same CEP file-bridge shape as ours;
 > their UXP panel is an experimental preview that does not even load
-> (see below). HANDOFF-COMMANDS.md §2.10 already cited this author for the
-> `components[i].remove`-undefined fact.
+> (see below). This author also reported the `components[i].remove`-undefined
+> fact used by Remove Transitions.
 
 * **QE can address open NON-active sequences** [needs live probe 26.2.2] —
-  a refinement of our §2.9 note ("QE sees a sequence only while it is
+  a refinement of our Smart Nest note ("QE sees a sequence only while it is
   active"): `qe.project.getSequenceAt(i)` exists, its `guid` equals the DOM
   `sequenceID`, and mutating a non-active sequence works. The invisible ones
   are sequences **never opened in a timeline** (our fresh-subsequence case —
@@ -229,29 +228,29 @@ throttling flags, request deleted before execution.
   "active"). Gotchas: `qe.project.numSequences` over-reports and
   `getSequenceAt()` can throw "Unknown error exception" on some indices —
   guard each index. If confirmed on 26.2.2, commands could stop switching
-  `proj.activeSequence` back and forth (HANDOFF-COMMANDS.md §C backlog).
+  `proj.activeSequence` back and forth (HANDOFF-COMMANDS.md, open items).
 * **QE track items ≠ DOM clip list — the index mechanics**: QE items include
   GAPS (and transitions): 3 clips + 1 gap = 5 QE items, so
   `qeTrack.getItemAt(domClipIndex)` misaddresses once anything precedes the
   target. Recipe: match `start.ticks` and skip items whose `type` is not
   `"Clip"`. Our `EF_qeClipAt` (ppro.jsx) already works this way; Remove
   Effects used to look the QE clip up by raw index — fixed 2026-11-10
-  (HANDOFF-COMMANDS.md §2.12).
+  (Remove Effects).
 * **No audio analysis in ExtendScript at all** — no RMS/level reading via
   DOM or QE; their `detect_silence` shells out to ffmpeg's `silencedetect`
   on the media file (Node-side — impossible from ExtendScript).
 * **Their UXP panel does not load (26.0.2)** — three concrete faults, for
-  our migration map (§5/§7): `require('premiere')` instead of
+  our migration map (§5/§7 above): `require('premiere')` instead of
   `premierepro`; `uxp.entrypoints.setup()` never called (required for
   manifestVersion 5); manifest uses `permissions` instead of
   `requiredPermissions`. CEP stays the only working bridge there too.
 * **Discrepancy resolved in our favour**: they REMOVED their remove_effect
   tools because "Premiere 26 lacks `components.remove` and QE
   `removeVideoEffect`" — true, but they missed the no-argument QE
-  **`clip.removeEffects()`** that we live-verified on 26.2.2 (§2.12 above);
+  **`clip.removeEffects()`** that we live-verified on 26.2.2 (Remove Effects);
   effect removal is possible, our Remove Effects command stands.
-* **Native-dialog avoidance recipes** (next to our createNewSequence taboo,
-  §2.10): sequence creation via a real `.sqpreset` + non-interactive
+* **Native-dialog avoidance recipes** (next to our `createNewSequence` taboo,
+  Remove Transitions): sequence creation via a real `.sqpreset` + non-interactive
   `newSequence`; footage-driven work via `create_sequence_from_clips`;
   same-settings work via `duplicate_sequence`; `import_edl` is
   interactive-only and refused — convert to FCP7 XML first.
