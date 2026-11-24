@@ -65,8 +65,7 @@
 > present — it moved to the external tooling on 2026-11-21 (see the top
 > entry). Verified: 16/17 suites green at the time (plugin-installer = no
 > exe, as expected), the plugin-installer source checked by a C#5 stub
-> compile, shell rebuilt + `--selftest` green. AUDIT.md/AUDIT-COMMANDS.md
-> deleted (user request, same day).
+> compile, shell rebuilt + `--selftest` green.
 
 > **2026-11-16 (5).** Panel hotkey-capture hint renamed (committed as
 > 30e1eab = tag v0.8.7; no version changes): `notePressKeys` in
@@ -127,7 +126,7 @@
 > shell rebuilt (build-hotkey.ps1) + `--selftest` green, mock-browser: apply/
 > favorites/command-run/?diag produce ZERO visible text, no `#status` node.
 
-> **2026-11-16 (2).** Audit §4 "мелочи" batch, 16 items (committed as
+> **2026-11-16 (2).** "Мелочи" cleanup batch, 16 items (committed as
 > f90116c; no version changes). Dead code removed:
 > `EFBridge.resize()`/`setHotkey()`
 > (bridge.js; the shell has no "resize" receiver anyway), the empty `'hello'`
@@ -289,8 +288,7 @@
 > `%TEMP%\cep_cache\PPRO_26.2.2_com.effectsfinder.panel` (+ `.launcher`) and
 > `%APPDATA%\EffectsFinder\WebView2` so the new page loads. No version bump.
 
-> **2026-11-14.** Transport and prefs fixes (docs/AUDIT.md §2.2 — all five
-> items). **(1) bridge.js safety timeout:** the shell-eval safety net fired
+> **2026-11-14.** Transport and prefs fixes (five items). **(1) bridge.js safety timeout:** the shell-eval safety net fired
 > at 25 s — shorter than a cold QE enumeration (~60 s) and the shell's own
 > 180 s mailbox ceiling (§2.13) — so the late real result was dropped
 > (`delete pending[id]`) and the caller got a synthetic
@@ -331,9 +329,8 @@
 > dist\EffectsFinder-Plugin.exe is not built locally (rebuild the exe only
 > on an explicit request). No version bump.
 
-> **2026-11-14.** Both remaining §2.1 P0 bugs (docs/AUDIT.md, audit §6
-> item 2; the command copies — docs/AUDIT-COMMANDS.md §2.2 — fixed in the
-> same commit). **(1) Cache stamp → per-kind:** the shared `db-app.txt`
+> **2026-11-14.** Both remaining P0 cache bugs (the command copies fixed in
+> the same commit). **(1) Cache stamp → per-kind:** the shared `db-app.txt`
 > stamp covered the four independent `db-<kind>.json` caches, so after a
 > Premiere upgrade the first rebuilt kind re-stamped the shared file and
 > the other three kinds served the previous version's lists as
@@ -371,8 +368,7 @@
 > because dist\EffectsFinder-Plugin.exe predates the payload changes
 > (rebuild the exe only on an explicit request). No version bump.
 
-> **2026-11-13.** ppro.jsx apply-chain refactor (audit item 6,
-> docs/AUDIT.md): the three duplications around `apply` collapse into
+> **2026-11-13.** ppro.jsx apply-chain refactor: the three duplications around `apply` collapse into
 > shared helpers — `EF_resolveFx` (4-kind `getXXXByName` dispatch + the
 > empty-name Cross-Dissolve quirk, was 3 copies), `EF_fxNameOf` (safe
 > `fx.name` read, was 3 try/catch copies) and
@@ -382,7 +378,7 @@
 > report builder `EF_applyReport` and one failure message
 > `EF_transitionFailMsg` shared by both modes. `apply` shrinks from 158
 > lines/~7 nesting levels to a ~60-line dispatcher; effects move to
-> `EF_applyEffectsToClips`. **One behavior fix (the audit's asymmetry):**
+> `EF_applyEffectsToClips`. **One behavior fix (the asymmetry):**
 > effects now verify with the same bounded polling as transitions
 > (`EF_POLL_MS`/`EF_POLL_STEPS`, ≤ ~1.2 s per apply call, not per clip) —
 > an asynchronously attaching effect is no longer falsely reported as
@@ -392,7 +388,7 @@
 > attach, locked tracks, prefs duration matching);
 > `tools/test-ppro-listkind.js` still green. No version bump.
 
-> **2026-11-13.** Mode-state refactor (audit item 4, docs/AUDIT.md): the
+> **2026-11-13.** Mode-state refactor: the
 > window's five mutually exclusive booleans (`favMode`/`recentMode`/
 > `cmdMode`/`cmdFavMode`/`cmdRecentMode`) and the five hand-excluding
 > `toggle*` functions are replaced by a single `state.mode` string — one of
@@ -412,8 +408,7 @@
 > mock-mode browser pass (all six modes, the Esc ladder, the paste
 > fallback, row-star favorites). No version bump.
 
-> **2026-11-13.** Removed the local `js/CSInterface.js` stub (audit item 3,
-> docs/AUDIT.md): it was a 43-line hand-written facade over
+> **2026-11-13.** Removed the local `js/CSInterface.js` stub: it was a 43-line hand-written facade over
 > `window.__adobe_cep__`, not the Adobe library the file map claimed
 > ("third-party; do not edit"). `js/bridge.js` now calls
 > `window.__adobe_cep__` directly (like the launcher always did): the CEP
@@ -425,7 +420,7 @@
 > script tags removed from `index.html` and `panel.html`. No behavior change
 > in CEP or the shell.
 
-> **2026-11-13.** Transport stack unified (audit item 2, docs/AUDIT.md):
+> **2026-11-13.** Transport stack unified:
 > `t()`, `parseHostResult()`, `hostCall()`, `ensureHostLoaded()` now live
 > **only in `js/bridge.js`** (`EFBridge`), which both pages already loaded —
 > no new script tags. Each frontend keeps only its own demo mocks and
@@ -434,9 +429,9 @@
 > loadPrefs/getHotkeyText); call sites use local aliases, so their text is
 > unchanged. The panel now goes through EFBridge instead of calling
 > CSInterface directly, so it also gets the 25 s no-reply safety net and the
-> localized `badResponse` error (was a raw reply snippet — the drift the
-> audit flagged). The 25 s timeout being shorter than long QE operations
-> stays open (audit §2.2) — panel calls are cheap prefs ops, not affected.
+> localized `badResponse` error (was a raw reply snippet). The 25 s timeout
+> being shorter than long QE operations stays open — panel calls are cheap
+> prefs ops, not affected.
 > (Historical: the shell-eval safety net was raised to 200 s on 2026-11-14 —
 > see the top entry; this paragraph describes the 2026-11-13 state.)
 
@@ -480,7 +475,7 @@
 > 2026-11-12: the **commands-pack installer** landed (§2.15,
 > HANDOFF-COMMANDS.md); Smart Bins.jsx desc line trimmed (behavior
 > unchanged, 189 tests green) and redeployed hot; dist/ not backed up (§4).
-> 2026-11-11: change-audit vs `backups/EffectsFinder-0.8.5.zip` —
+> 2026-11-11: change check vs `backups/EffectsFinder-0.8.5.zip` —
 > all 51 backup-scope files byte-identical, no code or docs changes since the
 > 2026-11-10 rebuild; all 12 test suites re-run green the same day; the zip
 > rebuilt in place on request with the same 51-file set (§4). One stale test
@@ -505,7 +500,7 @@
 > zero-dependency MCP stdio server `tools/mcp-server.js` over the bridge
 > mailbox (ef_state / ef_effects / ef_run_command / ef_probe; idempotency
 > replay `operationId` + guard `expectSequence`; tests 47) — §2.13. A
-> knowledge-base audit of the implementation fixed 3 findings the same day —
+> knowledge-base review of the implementation fixed 3 findings the same day —
 > the `listKind` empty-enumeration guard in `ppro.jsx` (+ the
 > `tools/test-ppro-listkind.js` suite, 20 tests), the per-clip selection
 > count in the MCP `ef_state` script, and the 180 s `ef_effects` ceiling.
@@ -714,7 +709,7 @@ same-version panel change, leaving `?v=` untouched (see also §9 pitfall 2).
 
 ### 2.6 What 0.8.3 changed — the command mode UI and host plumbing (2026-11-06; the Smart Bins / Auto Bins scripts: HANDOFF-COMMANDS.md §2.6)
 
-> **2026-11-13 update (audit item 4):** the mode flags described below are
+> **2026-11-13 update:** the mode flags described below are
 > gone — `state.mode` is a single string (`search`/`fav`/`recent`/`cmd`/
 > `cmdFav`/`cmdRecent`; tables in `js/modes.js`, Node-tested by
 > `tools/test-modes.js`), `setMode()` is the only writer, and the five
@@ -963,7 +958,7 @@ Gaps, §2.12 Remove Effects, §2.14 Unnest, §2.15 commands-pack installer exe.
   error and nothing is executed — the "probe went to the wrong sequence"
   guard, HANDOFF-COMMANDS.md §2.9 gotcha class). Tests 29 → **47/47**; live smoke
   verified replay and the mismatch refusal against the running Premiere.
-  Audit 2026-11-09 (implementation vs the knowledge base; 3 findings fixed):
+  2026-11-09 review (implementation vs the knowledge base; 3 findings fixed):
   - `listKind` no longer caches an EMPTY enumeration as a fresh database
     (`ppro.jsx`; the leancoderkavy empty-`getVideoTransitionList()` report
     would otherwise wipe the kind from the search — the refusal leaves the
@@ -1080,7 +1075,7 @@ backups/EffectsFinder-0.8.5.zip        0.8.5 snapshot, rebuilt in place 2026-11-
                                       `3. Audio Extracted` sub-bin + `перебивка` keyword +
                                       Smart Nest inbox rule, 189-test suite, refreshed
                                       docs; before that: commands/Unnest.jsx + tools/test-unnest.js,
-                                      the audit fixes (the listKind
+                                      the review fixes (the listKind
                                       empty-enumeration guard in ppro.jsx, the per-clip ef_state
                                       selection and the 180 s ef_effects ceiling in the MCP server),
                                       docs/PREMIERE-API-NOTES.md,

@@ -8,8 +8,7 @@
  *    version stamp) answers instantly without starting QE;
  *  - a Premiere version change rebuilds EVERY kind: the first rebuilt kind
  *    must not mark the other kinds fresh (the old shared db-app.txt did —
- *    3 of 4 kinds served the previous version's list until a manual refresh,
- *    AUDIT §2.1);
+ *    3 of 4 kinds served the previous version's list until a manual refresh);
  *  - the per-kind stamp is written only after the kind file itself was
  *    written: a failed write must not pin the previous file as fresh;
  *  - an EMPTY enumeration is a host anomaly (getVideoTransitionList() came
@@ -135,7 +134,7 @@ var wf = makeWorld({ vfx: ['Alpha', '', 'Beta'] });
 var rf = parse(wf.EFF.listKind('vfx'));
 ok(rf.ok === true && rf.data.names.length === 2 && rf.data.names[0] === 'Alpha' && rf.data.names[1] === 'Beta', 'empty strings are dropped from the list', JSON.stringify(rf.data.names));
 
-/* ---------- the version-change scenario (the audit fix) ---------- */
+/* ---------- the version-change scenario ---------- */
 
 console.log('version change:');
 /* caches left behind by a previous Premiere version */
@@ -157,7 +156,7 @@ ok(rv2.ok === true && rv2.data.cached !== true && rv2.data.names[0] === 'Cross D
 ok(wv.qeCalls.vtr === 1, 'the next kind actually enumerates through QE', String(wv.qeCalls.vtr));
 ok(wv.files[wv.dataDir + '/db-app-vtr.txt'] === '26.3.0', 'the second kind gets its own fresh stamp', String(wv.files[wv.dataDir + '/db-app-vtr.txt']));
 
-/* ---------- failed kind write must not stamp (the audit fix) ---------- */
+/* ---------- failed kind write must not stamp ---------- */
 
 console.log('failed kind write:');
 var wwr = makeWorld({ failWrite: true });
@@ -174,7 +173,7 @@ wwr2.files[wwr2.dataDir + '/db-vfx.json'] = '["Old Effect"]';
 parse(wwr2.EFF.listKind('vfx'));
 ok(wwr2.files[wwr2.dataDir + '/db-app-vfx.txt'] === undefined, 'a failed write does not stamp the previous kind file fresh', String(wwr2.files[wwr2.dataDir + '/db-app-vfx.txt']));
 
-/* ---------- the empty-enumeration guard (the audit fix) ---------- */
+/* ---------- the empty-enumeration guard ---------- */
 
 console.log('empty-enumeration guard:');
 /* a stale cache from a previous Premiere version exists first */

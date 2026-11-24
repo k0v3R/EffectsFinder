@@ -1,7 +1,7 @@
 'use strict';
 /*
  * EffectsFinder host prefs tests (com.effectsfinder/jsx/ppro.jsx — patchPrefs,
- * the AUDIT §2.2 fix). The real ppro.jsx is loaded into Node with stubs for
+ * the host-side merge fix). The real ppro.jsx is loaded into Node with stubs for
  * the ExtendScript globals it touches (app/qe/File/Folder/$) and verified:
  *  - a patch merges into the current file preserving unknown keys (the panel
  *    and the window both land here over different transports — ExtendScript

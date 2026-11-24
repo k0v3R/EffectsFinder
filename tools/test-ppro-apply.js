@@ -10,8 +10,8 @@
  *  - both transition modes (selection / edit point under the playhead)
  *    share one loop and one report: byte-stable JSON payloads (key order
  *    included — the panel parses them) and one failure message;
- *  - effects verify with the same bounded polling as transitions (audit
- *    §1.6 asymmetry fix): an effect that attaches a few polls later is
+ *  - effects verify with the same bounded polling as transitions (the
+ *    asymmetry fix): an effect that attaches a few polls later is
  *    counted as applied; a never-attaching one fails after exactly
  *    EF_POLL_STEPS sleeps per apply call, however many clips are pending;
  *  - bookkeeping: skippedLocked / skippedByType, the first failure reason,
@@ -424,7 +424,7 @@ var wfx = makeWorld({ tracks: selClip() });
 var replyFx = wfx.EFF.apply('vfx', 'Gaussian Blur', false);
 ok(replyFx === GOLD_FX, 'the effects success payload is byte-stable', replyFx);
 
-/* THE audit §1.6 regression test: an asynchronously attaching effect must
+/* Regression test: an asynchronously attaching effect must
    not be counted as a failure (it used to be a single instant re-read). */
 var wdelay = makeWorld({ tracks: [{ type: 'video', clips: [{ start: 1, end: 5, selected: true, attach: 2 }] }] });
 var rdelay = parse(wdelay.EFF.apply('vfx', 'Gaussian Blur', false));

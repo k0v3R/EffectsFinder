@@ -3,7 +3,7 @@
  * EffectsFinder transport tests (com.effectsfinder/js/bridge.js, the shell
  * branch). Run: node tools/test-bridge.js
  *
- * Verified against the mailbox facts (AUDIT §2.2):
+ * Verified against the mailbox facts:
  *  - the safety-net timeout stays above the shell's 180 s mailbox ceiling
  *    (a cold QE enumeration runs ~60 s — a 25 s net used to deliver a
  *    synthetic "EvalScript error." and drop the late real result, losing

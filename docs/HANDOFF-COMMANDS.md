@@ -14,8 +14,7 @@
 > only after the settings-panel restyle (see docs/HANDOFF.md, the
 > 2026-11-15 entry).
 
-> **2026-11-14.** Both clip-matcher copies fixed (originally logged against
-> AUDIT-COMMANDS.md §2.2, deleted 2026-11-18; together with the primary
+> **2026-11-14.** Both clip-matcher copies fixed (together with the primary
 > source — docs/HANDOFF.md, the 2026-11-14 entry). `Remove Effects.jsx`: `RE_TICKS_EPS = 5080320` was commented as
 > "20 ms" but equals 20 µs (1000× off; 20 ms = 5 080 320 000 ticks) —
 > the window was accidentally strict; `reQeClipAt(qeTrack, startTicks,
@@ -69,8 +68,8 @@
 > user's real nest dissolved in place and left there). The same days also
 > brought the Smart Bins `сфх` decisive token + the `3. Audio Extracted`
 > sub-bin, the `перебивка` and `matte`/`матте` graphics keywords and the
-> Smart Nest inbox rule (§2.6, §2.8); the command-adjacent `ppro.jsx` audit
-> fixes (the `listKind` empty-enumeration guard, the 180 s ceiling) are
+> Smart Nest inbox rule (§2.6, §2.8); the command-adjacent `ppro.jsx` fixes
+> (the `listKind` empty-enumeration guard, the 180 s ceiling) are
 > logged in HANDOFF.md §2.13. The leancoderkavy field reports and the
 > command backlog (Unnest, Slip/Slide, Speed/Reverse) live in §7 of
 > `docs/PREMIERE-API-NOTES.md` and §C below.

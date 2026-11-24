@@ -1,8 +1,8 @@
 'use strict';
 /*
  * Shared primitives for the tools/test-*.js suites. The per-suite copies of
- * ok/eq and the Premiere timeline constants had already drifted apart (audit
- * 2026-11-16), so the common primitives live here once; the specialized
+ * ok/eq and the Premiere timeline constants had already drifted apart, so the
+ * common primitives live here once; the specialized
  * mocks (MockClip/MockTrack/MockSeq/MockProjectItem/…) stay in the suites —
  * each of them encodes the concrete API facts that suite verifies.
  *

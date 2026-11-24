@@ -695,7 +695,7 @@ var r10 = run(proj10);
 ok(r10 && r10.ok === false && r10.counts.skipped === 1 && /foreign clips overlap/.test(r10.message), 'foreign overlap \u2192 honest skip', JSON.stringify(r10));
 ok(s10.videoTracks[0].clips[0] === cFV, 'timeline untouched by the skip');
 
-console.log('half-frame cleanup (the audit fix):');
+console.log('half-frame cleanup:');
 /* 60 fps: a frame is ~16.7 ms, the old fixed 20 ms SN_START_TOL covered it.
    A same-named flash frame ending exactly at the placement point starts one
    frame before sT and makes the track "free" for the auto item — the

@@ -256,7 +256,7 @@ r = runCommand(makeApp(seqG4, makeQe(seqG4)), makeQe(seqG4));
 ok(r.ok === false && r.message.indexOf('QE clip mismatch') !== -1, 'a ticks mismatch beyond the epsilon skips the clip', r.message);
 ok(sh.removeCalls === 0, 'the mismatched clip is not touched');
 
-/* ---------- half-frame matcher (the audit fix) ---------- */
+/* ---------- half-frame matcher ---------- */
 
 console.log('half-frame matcher:');
 /* 60 fps: a frame is ~16.7 ms, so the old fixed 20 ms window covered a whole
