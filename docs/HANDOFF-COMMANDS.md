@@ -1,6 +1,6 @@
 # Handoff — command scripts
 
-Current state of `com.effectsfinder/commands/*.jsx` and the commands-pack installer. User-facing behavior: [COMMANDS.md](COMMANDS.md). Plugin-side handoff: [HANDOFF.md](HANDOFF.md). Hard rules: [AGENTS.md](AGENTS.md).
+Current state of `com.effectsfinder/commands/*.jsx` and the commands-pack installer. User-facing behavior: [COMMANDS.md](COMMANDS.md). Plugin-side handoff: [HANDOFF.md](HANDOFF.md). Hard rules: [AGENTS.md](AGENTS.md). Authoring a personal (user-folder) command: [USER-COMMANDS.md](USER-COMMANDS.md).
 
 Suggested skills: `tdd` (new command logic against the mock), `diagnosing-bugs` (a command that fails live), `code-review` before closing a command ticket.
 

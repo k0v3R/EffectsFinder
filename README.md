@@ -94,6 +94,7 @@ See [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) for the full list, the BOM rule
 | [docs/COMMANDS.md](docs/COMMANDS.md) | Built-in and user commands |
 | [docs/HANDOFF.md](docs/HANDOFF.md) | Current state for the next agent |
 | [docs/PREMIERE-API-NOTES.md](docs/PREMIERE-API-NOTES.md) | QE DOM / ExtendScript reference, probed facts |
+| [docs/USER-COMMANDS.md](docs/USER-COMMANDS.md) | Writing and installing user commands (agent guide) |
 
 ## Compatibility and CEP
 

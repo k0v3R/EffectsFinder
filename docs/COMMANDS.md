@@ -100,6 +100,8 @@ Strips all injected effects from selected clips (video and audio) — like manua
 
 Put a `.jsx` file in `%APPDATA%\EffectsFinder\commands\`. It appears in the list the next time the window opens. The filename without `.jsx` is the command name. A file named like a built-in overrides it. The file body runs as a script; return `{ ok: true, message: '…' }` or just `return 'a string'`. `ok: false` leaves the window open. `message` is never displayed — it is reply data only.
 
+Authoring a new command (for agents): [USER-COMMANDS.md](USER-COMMANDS.md).
+
 ## Commands-pack installer
 
 `dist\EffectsFinder-Commands.exe` (distributed as a ready exe; sources are not in this repository) embeds every command from `com.effectsfinder\commands\` and installs them into the user folder over an already-installed plugin — no plugin reinstall, no Premiere restart, no write into the extension folder (safe on a signed ZXP). Replaced files with different bytes are backed up to `%APPDATA%\EffectsFinder\commands-backup\<date>\`. Uninstall (`--uninstall` or the marked rows in the GUI) removes only the pack's files — the updated plugin's built-ins take effect again. CLI: `--install`, `--uninstall`, `--data <folder>`. The installer UI is English.

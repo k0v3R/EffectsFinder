@@ -62,5 +62,6 @@ When updating agent-facing documents, follow the discipline in mattpocock/skills
 | Continuing work after a break | `handoff` — read [HANDOFF.md](HANDOFF.md) first |
 | New host API recipe | `diagnosing-bugs` + a live probe |
 | New command script | `tdd` against the mock, then a live e2e |
+| Personal (user-folder) command | `tdd` + [USER-COMMANDS.md](USER-COMMANDS.md) |
 | Refactor of a module | `codebase-design` — deep module, small interface |
 | Review of a diff | `code-review` — standards + spec |
