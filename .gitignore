@@ -1,16 +1,16 @@
-# Генерируемое: ручные бэкапы (заменяются git-историей)
+# Generated: manual backups (superseded by git history)
 backups/
 
-# Скомпилированный вывод scripts/build-hotkey.ps1
+# Compiled output of scripts/build-hotkey.ps1
 com.effectsfinder/hotkey/
 
-# Агентский скратч (сюда же перенесены premiereproject/, promo/ и
-# исключённые из git инсталляторные скрипты — 2026-11-18)
+# Agent scratch (premiereproject/, promo/ and the installer scripts
+# pulled out of git were moved here too — 2026-11-18)
 .video_agent/
 .zcode/
 .zwork/
 
-# Мусор
+# Junk
 Thumbs.db
 Desktop.ini
 *.log

@@ -64,45 +64,25 @@ Version bump only, after the settings-panel restyle. Applied to `AppVersion`, ma
 - `listKind` refuses to cache an empty enumeration.
 - MCP server: supported protocol versions, idempotency replay, `expectSequence` guard, 180 s `ef_effects` ceiling.
 
-## [0.8.4] — 2026-11-06
+## [0.8.0 – 0.8.4]
+
+### Added
+
+- Transitions promoted from beta.
+- Command mode: `.jsx` scripts from `com.effectsfinder/commands/` and `%APPDATA%\EffectsFinder\commands\`; built-in commands Smart Bins and Auto Bins.
 
 ### Changed
 
-- UI English-only: `js/i18n.js` → `js/strings.js`. Language setting removed.
+- Search rework: strict / quick, layout correction.
+- Camera-RAW pseudo-effects hidden.
+- Source comments in English.
+- Multi-clip transition placement: every cut the selection touches (N adjacent clips → N+1 cuts).
+- Transition apply: prefs-duration cache, bounded poll instead of `$.sleep(350)`, memoized QE track lookups.
+- UI English-only: `js/i18n.js` → `js/strings.js`; shell dialogs English-only too (`ReadPrefsLanguage()` deleted); language setting removed.
 - Command mode always on; the Commands On/Off toggle removed.
-- Shell dialogs English-only; `ReadPrefsLanguage()` deleted.
 
 ### Fixed
 
 - Author link: `cep.util.openURLInDefaultBrowser` (the API lives on `window.cep.util`, not `window.cep`).
 - Window `persistPrefs` no longer clobbers panel-owned keys.
-
-## [0.8.3] — 2026-11-06
-
-### Added
-
-- Command mode: `.jsx` scripts from `com.effectsfinder/commands/` and `%APPDATA%\EffectsFinder\commands\`.
-- Built-in commands: Smart Bins, Auto Bins.
-
-## [0.8.2] — 2026-11-05
-
-### Added
-
-- Transitions promoted from beta.
-
-### Changed
-
-- Multi-clip transition placement: every cut the selection touches (N adjacent clips → N+1 cuts).
-- Transition apply: prefs-duration cache, bounded poll instead of `$.sleep(350)`, memoized QE track lookups.
-
-### Fixed
-
 - Window position setting no longer clobbered by a failed `loadPrefs` write.
-
-## [0.8.0 – 0.8.1]
-
-Search rework (strict / quick, layout correction), camera-RAW pseudo-effects hidden, English comments.
-
-## Earlier
-
-- 0.7.x: original popup search by k0v3R.
