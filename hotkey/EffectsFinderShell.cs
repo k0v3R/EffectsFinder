@@ -494,7 +494,9 @@ namespace EffectsFinder
         private static extern int DwmSetWindowAttribute(IntPtr hWnd, int attribute, ref int value, int size);
 
         private const int DWMWA_WINDOW_CORNER_PREFERENCE = 33;
+        private const int DWMWA_BORDER_COLOR = 34;
         private const int DWMWCP_ROUNDSMALL = 3; /* small rounding, ~4px */
+        private const int DwmBorderColor = 0x00303030; /* COLORREF 0x00BBGGRR — matches #303030 in style.css */
         internal bool DwmRounding;
 
         [DllImport("kernel32.dll")]
@@ -608,6 +610,11 @@ namespace EffectsFinder
             {
                 int preference = DWMWCP_ROUNDSMALL;
                 DwmRounding = DwmSetWindowAttribute(Handle, DWMWA_WINDOW_CORNER_PREFERENCE, ref preference, 4) == 0;
+                if (DwmRounding)
+                {
+                    int borderColor = DwmBorderColor;
+                    DwmSetWindowAttribute(Handle, DWMWA_BORDER_COLOR, ref borderColor, 4);
+                }
             }
             catch { DwmRounding = false; }
             ApplyRoundedRegion();
@@ -630,6 +637,8 @@ namespace EffectsFinder
                     int preference = DWMWCP_ROUNDSMALL;
                     if (DwmSetWindowAttribute(Handle, DWMWA_WINDOW_CORNER_PREFERENCE, ref preference, 4) == 0)
                     {
+                        int borderColor = DwmBorderColor;
+                        DwmSetWindowAttribute(Handle, DWMWA_BORDER_COLOR, ref borderColor, 4);
                         SetWindowPos(Handle, IntPtr.Zero, 0, 0, 0, 0,
                             0x0001 /*NOSIZE*/ | 0x0002 /*NOMOVE*/ | 0x0004 /*NOZORDER*/ | 0x0020 /*FRAMECHANGED*/ |
                             0x0010 /*NOACTIVATE*/);
