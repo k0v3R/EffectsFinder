@@ -193,14 +193,14 @@ ok(hasLeaves(childBin(t8.root, 'Graphics'), ['Lower Third 3', 'Logo Sting']), 'm
 console.log('mogrt media folder at the root (sorted like any folder, never deleted):');
 var t9 = makeRoot();
 var mgt9 = bin(t9.root, 'Motion Graphics Template Media');
-leaf(mgt9, '[Toko] Text Message_05', { path: 'D:\\proj\\Motion Graphics Template Media\\id1\\[Toko] Text Message_05.aegraphic' });
-leaf(mgt9, '\u0421\u0438\u0431\u0443\u0440 \u0422\u0438\u0442\u0440', { path: 'D:\\proj\\Motion Graphics Template Media\\id2\\\u0421\u0438\u0431\u0443\u0440 \u0422\u0438\u0442\u0440.aegraphic' });
+leaf(mgt9, '[Vendor] Text Message_05', { path: 'D:\\proj\\Motion Graphics Template Media\\id1\\[Vendor] Text Message_05.aegraphic' });
+leaf(mgt9, '\u041f\u0440\u043e\u0435\u043a\u0442 \u0422\u0438\u0442\u0440', { path: 'D:\\proj\\Motion Graphics Template Media\\id2\\\u041f\u0440\u043e\u0435\u043a\u0442 \u0422\u0438\u0442\u0440.aegraphic' });
 var r9 = runAutoBins(t9.app);
 ok(r9.ok === true, 'run ok', JSON.stringify(r9));
 var gfx9 = childBin(t9.root, 'Graphics');
 ok(!!gfx9 && !!childBin(gfx9, 'Motion Graphics Template Media'), 'folder moved whole into "Graphics" (not deleted)');
 ok(r9.counts.folders === 1 && r9.counts.graphics === 2, 'counts: one folder, two graphics', JSON.stringify(r9.counts));
-ok(hasLeaves(childBin(gfx9, 'Motion Graphics Template Media'), ['[Toko] Text Message_05', '\u0421\u0438\u0431\u0443\u0440 \u0422\u0438\u0442\u0440']), 'mogrt media → "Graphics/Motion Graphics Template Media"', JSON.stringify(childBin(gfx9, 'Motion Graphics Template Media') ? leafNames(childBin(gfx9, 'Motion Graphics Template Media')) : null));
+ok(hasLeaves(childBin(gfx9, 'Motion Graphics Template Media'), ['[Vendor] Text Message_05', '\u041f\u0440\u043e\u0435\u043a\u0442 \u0422\u0438\u0442\u0440']), 'mogrt media → "Graphics/Motion Graphics Template Media"', JSON.stringify(childBin(gfx9, 'Motion Graphics Template Media') ? leafNames(childBin(gfx9, 'Motion Graphics Template Media')) : null));
 var r9b = runAutoBins(t9.app);
 ok(r9b.ok === true && r9b.message === 'Nothing to sort — no items outside the category bins.', 're-run is a no-op — folder stays in "Graphics"', r9b.message);
 
@@ -208,13 +208,13 @@ console.log('mogrt media folder buried in a category bin (left alone like any us
 var t10 = makeRoot();
 var other10 = bin(t10.root, 'Other');
 var mgt10 = bin(other10, 'Motion Graphics Template Media');
-leaf(mgt10, '\u0421\u0438\u0431\u0443\u0440 \u0422\u0438\u0442\u0440', { path: 'D:\\proj\\Motion Graphics Template Media\\id2\\\u0421\u0438\u0431\u0443\u0440 \u0422\u0438\u0442\u0440.aegraphic' });
+leaf(mgt10, '\u041f\u0440\u043e\u0435\u043a\u0442 \u0422\u0438\u0442\u0440', { path: 'D:\\proj\\Motion Graphics Template Media\\id2\\\u041f\u0440\u043e\u0435\u043a\u0442 \u0422\u0438\u0442\u0440.aegraphic' });
 leaf(other10, 'readme.txt');
 var r10 = runAutoBins(t10.app);
 ok(r10.ok === true, 'run ok', JSON.stringify(r10));
 ok(r10.message === 'Nothing to sort — no items outside the category bins.', 'nothing moved: sub-bins inside category bins are untouched', r10.message);
 ok(!!childBin(other10, 'Motion Graphics Template Media'), 'buried folder is not touched inside "Other"');
-ok(hasLeaves(childBin(other10, 'Motion Graphics Template Media'), ['\u0421\u0438\u0431\u0443\u0440 \u0422\u0438\u0442\u0440']), 'its mogrt stays inside it', JSON.stringify(childBin(other10, 'Motion Graphics Template Media') ? leafNames(childBin(other10, 'Motion Graphics Template Media')) : null));
+ok(hasLeaves(childBin(other10, 'Motion Graphics Template Media'), ['\u041f\u0440\u043e\u0435\u043a\u0442 \u0422\u0438\u0442\u0440']), 'its mogrt stays inside it', JSON.stringify(childBin(other10, 'Motion Graphics Template Media') ? leafNames(childBin(other10, 'Motion Graphics Template Media')) : null));
 ok(hasLeaves(childBin(t10.root, 'Other'), ['readme.txt']), 'regular unknown-ext item stays in "Other"');
 
 /* ---------- whole folder ---------- */

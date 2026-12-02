@@ -1,0 +1,42 @@
+name: Tests
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+    branches: [master, main]
+
+jobs:
+  test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Run all suites
+        run: node tools\run-all.js
+
+      - name: BOM check (PS1 / CS / JSX must be UTF-8 with BOM)
+        shell: pwsh
+        run: |
+          $required = @(
+            'scripts\install.ps1',
+            'scripts\uninstall.ps1',
+            'scripts\build-hotkey.ps1',
+            'scripts\build-zxp.ps1',
+            'hotkey\EffectsFinderShell.cs',
+            'com.effectsfinder\jsx\ppro.jsx'
+          )
+          $required += (Get-ChildItem 'com.effectsfinder\commands\*.jsx').FullName
+          $bad = @()
+          foreach ($f in $required) {
+            $bytes = [IO.File]::ReadAllBytes($f)
+            if ($bytes.Length -lt 3 -or $bytes[0] -ne 0xEF -or $bytes[1] -ne 0xBB -or $bytes[2] -ne 0xBF) {
+              $bad += $f
+            }
+          }
+          if ($bad) { throw "Missing UTF-8 BOM: $($bad -join ', ')" }
+          Write-Host "BOM OK ($($required.Count) files)"

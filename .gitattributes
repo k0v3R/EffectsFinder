@@ -1,0 +1,17 @@
+# Windows-native sources: keep CRLF so PowerShell 5.1 / csc / ExtendScript stay happy.
+*.ps1  text eol=crlf
+*.cs   text eol=crlf
+*.jsx  text eol=crlf
+*.bat  text eol=crlf
+
+# Repo text
+*.md   text
+*.yml  text
+*.json text
+*.js   text
+
+# Binaries
+*.png  binary
+*.exe  binary
+*.dll  binary
+*.zxp  binary

@@ -29,6 +29,10 @@ powershell -ExecutionPolicy Bypass -File scripts\build-zxp.ps1
 ## Test
 
 ```powershell
+npm test                            # all 16 suites; non-zero exit on any failure
+node tools\run-all.js               # same, without npm
+
+# Individual suites:
 node tools\test-search.js          # 75
 node tools\test-commands.js        # 34
 node tools\test-modes.js           # 63

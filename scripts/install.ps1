@@ -68,7 +68,7 @@ Write-Host "  4. The search bar itself has no settings — only the search field
 Write-Host "     No tray icon: the window lives while Premiere is open."
 Write-Host ""
 Write-Host "Note: if Premiere Pro 26.x does not show the unsigned panel"
-Write-Host "despite PlayerDebugMode — the ZXP must be signed (see docs/README.md)."
+Write-Host "despite PlayerDebugMode — use the signed ZXP (scripts/build-zxp.ps1)."
 
 
 

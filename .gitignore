@@ -14,3 +14,5 @@ com.effectsfinder/hotkey/
 Thumbs.db
 Desktop.ini
 *.log
+.rnd
+node_modules/

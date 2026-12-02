@@ -1,0 +1,25 @@
+name: Feature or command idea
+description: A new built-in command, a search improvement, or another product change.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What can you not do today? Keep it about EffectsFinder, not a general Premiere wishlist.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: Behaviour, not implementation. Commands: selection scope, refusal paths, undo.
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: I read the docs for this area (COMMANDS.md / ARCHITECTURE.md)
+        - label: I understand QE DOM is undocumented and some ideas are not reachable from CEP

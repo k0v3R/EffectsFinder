@@ -1,0 +1,10 @@
+{
+  "name": "effectsfinder",
+  "version": "0.8.7",
+  "private": true,
+  "description": "Spotlight-style search bar for Adobe Premiere Pro effects, transitions and commands. Windows.",
+  "license": "MIT",
+  "scripts": {
+    "test": "node tools/run-all.js"
+  }
+}

@@ -1,0 +1,47 @@
+name: Bug report
+description: Something broke in Premiere, the search window or a command.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. English please. Check [docs/COMMANDS.md](../docs/COMMANDS.md) if the issue is about a command’s intended behaviour.
+  - type: input
+    id: premiere
+    attributes:
+      label: Premiere Pro version
+      placeholder: 26.2.2
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+      placeholder: Windows 11 24H2
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, what you got. Attach `%APPDATA%\EffectsFinder\shell.log` if the window did not appear.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Select two clips
+        2. Ctrl+Space, type Cross Dissolve, Enter
+        3. …
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: I ran `install.ps1` and restarted Premiere
+        - label: WebView2 Runtime is present (the frameless window appears at all)
+        - label: This is not a request for new UI text / notifications

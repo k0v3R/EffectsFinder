@@ -4,9 +4,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Dates a
 
 ## [Unreleased]
 
+### Added
+
+- GitHub packaging: screenshots of the real UI (`docs/img/`), social preview banner, `THIRD-PARTY-NOTICES.md`, issue templates, `SECURITY.md`, `CODE_OF_CONDUCT.md`, `package.json` + `tools/run-all.js` (`npm test`), Actions workflow (tests + BOM check).
+
 ### Changed
 
 - Documentation restructured: English `README.md` at the root; architecture in `ARCHITECTURE.md`; agent rules in `AGENTS.md`; build and tests in `CONTRIBUTING.md`; version history here. `docs/HANDOFF.md` rewritten as a current-state briefing (no changelog sediment). `docs/COMMANDS.md` and the old Russian `docs/README.md` replaced.
+- README redesigned for GitHub (badges, screenshots, legal/privacy section). WebView2 third-party notices moved out of the gitignored `com.effectsfinder/hotkey/webview2/` folder.
 
 ## [0.8.7] — 2026-11-15
 

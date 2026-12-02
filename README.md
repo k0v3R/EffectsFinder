@@ -1,12 +1,102 @@
+<div align="center">
+
+<img src="docs/img/banner.png" alt="EffectsFinder — native search bar for Adobe Premiere Pro" width="100%">
+
 # EffectsFinder
 
-A Premiere Pro panel and native shell for searching and applying effects and transitions from a popup bar. Windows.
+**A native search bar for Adobe Premiere Pro effects, transitions and commands.**
 
-Press `Ctrl+Space` in Premiere: a 300×45 search field appears at the cursor, styled after the native Premiere search. Type, press `Enter`, the effect or transition lands on every selected clip. Favorites, recents, and settings live in a dockable panel (`Window → Extensions → Effects Finder`).
+Press `Ctrl+Space` in Premiere, type, press `Enter` — the effect lands on every selected clip.
 
-A second mode runs **commands** — project-panel and timeline scripts (Smart Bins, Smart Nest, Close Gaps, and others). Open it with `Alt+Space`, the lead icon, or `` ` ``.
+[![License: MIT](https://img.shields.io/badge/license-MIT-3fb950.svg)](LICENSE)
+[![Platform](https://img.shields.io/badge/platform-Windows-0078d6.svg?logo=windows&logoColor=white)](#requirements)
+[![Premiere Pro](https://img.shields.io/badge/Premiere%20Pro-14.0%E2%80%9326.x-2d32aa.svg)](#requirements)
+[![Tests](https://img.shields.io/badge/tests-828%20passing-3fb950.svg)](#build-and-test)
+[![Version](https://img.shields.io/badge/version-0.8.7-005cc8.svg)](docs/CHANGELOG.md)
 
-Current version: **0.8.7**.
+[Features](#features) · [Install](#install) · [Use](#use) · [Commands](#commands) · [How it works](#how-it-works) · [Legal](#legal-and-privacy)
+
+</div>
+
+---
+
+The list is never hardcoded. It is read from the installed Premiere through QE DOM, so names match the locale and include third-party effects. Wrong-layout input is corrected both ways (`цфкз` → Warp Stabilizer). A second mode runs timeline and project-panel **commands**.
+
+| Search | Commands |
+|---|---|
+| ![Search results for “blur”](docs/img/search-blur.png) | ![Command mode](docs/img/command-mode.png) |
+| Literal + word initials (`ws` → Warp Stabilizer) | Smart Bins, Smart Nest, Close Gaps and more |
+
+| Layout correction | Favorites |
+|---|---|
+| ![Russian layout цфкз finds Warp Stabilizer](docs/img/search-layout.png) | ![Favorites](docs/img/favorites.png) |
+| Physical-key mapping, both directions | Starred items, own recents |
+
+## Features
+
+- **Popup search at the cursor** — a 300×45 field styled after the native Premiere search, not a docked panel you have to look at.
+- **Apply to the selection** — every selected clip; transitions go to every cut the selection touches (N adjacent clips → N+1 cuts).
+- **Quick search** — literal substring plus word initials; **strict** mode is literal only. Case-insensitive.
+- **Layout correction** — ЙЦУКЕН ↔ QWERTY by physical key, so `цфкз` finds Warp Stabilizer on a Russian layout.
+- **Grouped results** — Video effects → Video transitions → Audio effects → Audio transitions.
+- **Favorites and recents** — separate lists for effects and commands.
+- **Command mode** — `` ` `` / `Alt+Space` / the lead icon. Built-in project and timeline scripts, plus user `.jsx` files.
+- **Dockable settings panel** — hotkeys, scale 90–150 %, position, cache refresh. `Window → Extensions → Effects Finder`.
+- **No network, no telemetry.** Runtime state lives in `%APPDATA%\EffectsFinder`.
+
+## Install
+
+Windows, user location, no admin:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\install.ps1
+```
+
+Restart Premiere and press `Ctrl+Space`.
+
+The script enables `PlayerDebugMode` in `HKCU\Software\Adobe\CSXS.9..14` — required for unsigned CEP extensions. `uninstall.ps1` leaves that setting in place.
+
+A signed ZXP is built by `scripts\build-zxp.ps1`. Drag it into ZXPInstaller, or unzip it into `%APPDATA%\Adobe\CEP\extensions\com.effectsfinder`. On Premiere 26.x a signed ZXP is verified at every start; runtime state therefore never lives inside the extension folder.
+
+### Requirements
+
+- Premiere Pro 2020 (14.0) – 2026 (26.x)
+- Windows. macOS runs the CEP panel only; the frameless search window is Windows-only.
+- Microsoft Edge WebView2 Runtime — built into Windows 11; a free download on remaining Windows 10 systems. Without it, only the dockable panel works.
+
+## Use
+
+| Input | Action |
+|---|---|
+| `Ctrl+Space` | Show the search bar at the cursor |
+| `Alt+Space` | Show the search bar in command mode (configurable) |
+| `Enter` | Apply to all selected clips |
+| `↑` / `↓` | Move through results |
+| `Esc` | Clear the query; then close recents/favorites; then close the window |
+| Double-click the empty field | Show last 3 items |
+| Click outside | Close |
+
+Success closes the window. Failure leaves it open. There are no status plates and no tray icon.
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| **Smart Bins** | Sort project items into numbered category bins |
+| **Auto Bins** | Same layout, classified by file extension |
+| **Smart Nest** | Nest each selected clip into its own sequence |
+| **Unnest** | Dissolve selected nests back onto the timeline |
+| **Remove Transitions** | Remove transitions touching the selection |
+| **Close Gaps** | Close gaps between clips on selected tracks |
+| **Remove Effects** | Strip injected effects; Opacity/Motion survive |
+
+Details: [docs/COMMANDS.md](docs/COMMANDS.md). User commands: drop a `.jsx` into `%APPDATA%\EffectsFinder\commands\`.
+
+### Panel settings
+
+![Settings panel](docs/img/panel.png)
+
+Hotkey, command hotkey, quick-search toggle, position (cursor / center / custom), scale 90–150 %, cache refresh, recents cleanup. State: `%APPDATA%\EffectsFinder\prefs.json`.
 
 ## How it works
 
@@ -18,71 +108,19 @@ Ctrl+Space (Premiere or the search window must be active)
                                   └─ QE DOM: addVideoEffect / addTransition
 ```
 
-The effect list is never hardcoded. It is read from the installed Premiere through QE DOM, so names match the locale and include third-party effects.
+The shell is a separate native process. The CEP launcher starts it so the user does not have to. Every call from a web page into Premiere crosses a file mailbox in `%APPDATA%\EffectsFinder\bridge\` — atomic writes, no replay of a crashed eval.
 
-## Install
-
-Windows, user location (no admin):
-
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts\install.ps1
-```
-
-Restart Premiere, press `Ctrl+Space`. The script enables `PlayerDebugMode` in `HKCU\Software\Adobe\CSXS.9..14` — required for unsigned CEP extensions. `uninstall.ps1` leaves that setting in place.
-
-A signed ZXP is also built by `scripts/build-zxp.ps1`. Drag it into ZXPInstaller, or unzip it into `%APPDATA%\Adobe\CEP\extensions\com.effectsfinder`.
-
-On Premiere 26.x a signed ZXP is verified at every start. Runtime state therefore lives in `%APPDATA%\EffectsFinder`, never inside the extension folder.
-
-## Requirements
-
-- Premiere Pro 2020 (14.0) – 2026 (26.x)
-- Windows. macOS runs the CEP panel only; the frameless search window is Windows-only.
-- Microsoft Edge WebView2 Runtime (built into Windows 11; free download on remaining Windows 10 systems). Without it, only the dockable panel works.
-
-## Use
-
-| Input | Action |
-|---|---|
-| `Ctrl+Space` | Show the search bar at the cursor |
-| `Alt+Space` | Show the search bar in command mode (configurable) |
-| `Enter` | Apply to all selected clips; transitions go to every cut the selection touches |
-| `↑` / `↓` | Move through results |
-| `Esc` | Clear the query; then close recents/favorites; then close the window |
-| Double-click the empty field | Show last 3 items |
-| Click outside | Close |
-
-Quick search is a panel toggle. On: literal substring plus word initials (`ws` → Warp Stabilizer). Off: literal substring only. Case-insensitive in both. Wrong-layout input is corrected both ways (`цфкз` → `warp`).
-
-Results are grouped: Video effects → Video transitions → Audio effects → Audio transitions.
-
-### Commands
-
-| Command | What it does |
-|---|---|
-| Smart Bins | Sort project items into numbered category bins |
-| Auto Bins | Same layout, classified by file extension |
-| Smart Nest | Nest each selected clip into its own sequence |
-| Unnest | Dissolve selected nests back onto the timeline |
-| Remove Transitions | Remove transitions touching the selection |
-| Close Gaps | Close gaps between clips on selected tracks |
-| Remove Effects | Strip injected effects; Opacity/Motion survive |
-
-Details: [docs/COMMANDS.md](docs/COMMANDS.md). User commands: drop a `.jsx` into `%APPDATA%\EffectsFinder\commands\`.
-
-### Panel settings
-
-Hotkey, command hotkey, quick-search toggle, position (cursor / center / custom), scale 90–150 %, cache refresh, recents cleanup. State: `%APPDATA%\EffectsFinder\prefs.json`.
+Full map of processes, the mailbox, the apply chain and state files: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Build and test
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\build-hotkey.ps1
-node tools\test-search.js        # 16 suites total, 828 tests
+powershell -ExecutionPolicy Bypass -File scripts\build-hotkey.ps1   # native shell
+npm test                                                            # 16 suites, 828 tests
 powershell -ExecutionPolicy Bypass -File scripts\install.ps1
 ```
 
-See [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) for the full list, the BOM rule, and version locations.
+See [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) for the full list, the BOM rule, version locations and conventions.
 
 ## Documentation
 
@@ -92,18 +130,23 @@ See [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) for the full list, the BOM rule
 | [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) | Build, tests, conventions, version locations |
 | [docs/CHANGELOG.md](docs/CHANGELOG.md) | Version history |
 | [docs/COMMANDS.md](docs/COMMANDS.md) | Built-in and user commands |
-| [docs/HANDOFF.md](docs/HANDOFF.md) | Current state for the next agent |
+| [docs/HANDOFF.md](docs/HANDOFF.md) | Current state for the next contributor / agent |
 | [docs/PREMIERE-API-NOTES.md](docs/PREMIERE-API-NOTES.md) | QE DOM / ExtendScript reference, probed facts |
-| [docs/USER-COMMANDS.md](docs/USER-COMMANDS.md) | Writing and installing user commands (agent guide) |
+| [docs/USER-COMMANDS.md](docs/USER-COMMANDS.md) | Writing and installing user commands |
+| [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) | WebView2 SDK and other third-party licenses |
 
-## Compatibility and CEP
+## Legal and privacy
 
-Adobe is moving Creative Cloud to UXP. Per the official plan ([Adobe Developer Blog, 2026-09-24](https://blog.developer.adobe.com/en/publish/2026/09/investing-in-the-future-of-creative-cloud-extensibility-uxp-comes-to-our-flagship-applications)): ExtendScript is not affected; Premiere stops accepting new CEP Marketplace submissions in December 2027; CEP is disabled by default in December 2028 and removed from the apps starting December 2029. CEP distributed outside the Marketplace is unaffected by the 2027 milestone. Existing extensions keep working until then.
+**Not affiliated with Adobe.** Adobe, Premiere Pro and Creative Cloud are trademarks of Adobe Inc. This is an independent CEP extension. QE DOM is undocumented by Adobe; apply verification checks component and transition counts — presence in the chain, not the rendered picture.
 
-QE DOM is undocumented by Adobe. Apply verification checks component and transition counts — presence in the chain, not the rendered picture.
+**No network requests.** The extension and the native shell do not phone home. Build scripts download the WebView2 SDK from NuGet and ZXPSignCmd from Adobe’s GitHub at build time only.
+
+**Keyboard hook.** The hotkey is a `WH_KEYBOARD_LL` hook filtered to Premiere and the search window. No key log is written. Other keys pass through.
+
+**Runtime data** stays in `%APPDATA%\EffectsFinder`. Nothing is written into the extension folder at runtime (Premiere 26.x verifies the ZXP signature at every start).
+
+**UXP.** Adobe is moving Creative Cloud to UXP. Per the official plan ([Adobe Developer Blog, 2026-09-24](https://blog.developer.adobe.com/en/publish/2026/09/investing-in-the-future-of-creative-cloud-extensibility-uxp-comes-to-our-flagship-applications)): ExtendScript is not affected; Premiere stops accepting new CEP Marketplace submissions in December 2027; CEP is disabled by default in December 2028 and removed from the apps starting December 2029. CEP distributed outside the Marketplace is unaffected by the 2027 milestone. Existing extensions keep working until then. QE DOM has no UXP equivalent.
 
 ## License
 
-MIT — [LICENSE](LICENSE). Not affiliated with Adobe. Adobe, Premiere Pro, and Creative Cloud are trademarks of Adobe Inc. WebView2 SDK: Microsoft, BSD-3 (`com.effectsfinder/hotkey/webview2/LICENSE.txt`).
-
-Runtime data stays in `%APPDATA%\EffectsFinder`. No network requests. The hotkey is a `WH_KEYBOARD_LL` hook filtered to Premiere and the search window; no key log is written.
+[MIT](LICENSE) © 2026 k0v3R. Third-party notices: [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
