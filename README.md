@@ -12,7 +12,7 @@ Press `Ctrl+Space` in Premiere, type, press `Enter` — the effect lands on ever
 [![Platform](https://img.shields.io/badge/platform-Windows-0078d6.svg?logo=windows&logoColor=white)](#requirements)
 [![Premiere Pro](https://img.shields.io/badge/Premiere%20Pro-14.0%E2%80%9326.x-2d32aa.svg)](#requirements)
 [![Tests](https://img.shields.io/badge/tests-828%20passing-3fb950.svg)](#build-and-test)
-[![Version](https://img.shields.io/badge/version-0.8.7-005cc8.svg)](docs/CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.8.8-005cc8.svg)](docs/CHANGELOG.md)
 
 [Features](#features) · [Install](#install) · [Use](#use) · [Commands](#commands) · [How it works](#how-it-works) · [Legal](#legal-and-privacy)
 
