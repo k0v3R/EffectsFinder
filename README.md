@@ -9,12 +9,12 @@
 Press `Ctrl+Space` in Premiere, type, press `Enter` — the effect lands on every selected clip.
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-3fb950.svg)](LICENSE)
+[![CI](https://github.com/k0v3R/EffectsFinder/actions/workflows/tests.yml/badge.svg)](https://github.com/k0v3R/EffectsFinder/actions/workflows/tests.yml)
 [![Platform](https://img.shields.io/badge/platform-Windows-0078d6.svg?logo=windows&logoColor=white)](#requirements)
 [![Premiere Pro](https://img.shields.io/badge/Premiere%20Pro-14.0%E2%80%9326.x-2d32aa.svg)](#requirements)
-[![Tests](https://img.shields.io/badge/tests-828%20passing-3fb950.svg)](#build-and-test)
-[![Version](https://img.shields.io/badge/version-0.8.8-005cc8.svg)](docs/CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.8.8-005cc8.svg)](CHANGELOG.md)
 
-[Features](#features) · [Install](#install) · [Use](#use) · [Commands](#commands) · [How it works](#how-it-works) · [Legal](#legal-and-privacy)
+[Features](#features) · [Install](#install) · [Use](#use) · [Commands](#commands) · [How it works](#how-it-works) · [Troubleshooting](#troubleshooting) · [Contributing](#contributing) · [Legal](#legal-and-privacy)
 
 </div>
 
@@ -46,17 +46,25 @@ The list is never hardcoded. It is read from the installed Premiere through QE D
 
 ## Install
 
-Windows, user location, no admin:
+Windows, user location, no admin.
+
+Download the signed ZXP from the [latest release](https://github.com/k0v3R/EffectsFinder/releases/latest) and either
+
+- drag it into [ZXPInstaller](https://zxpinstaller.com), or
+- unzip it into `%APPDATA%\Adobe\CEP\extensions\com.effectsfinder`.
+
+Restart Premiere and press `Ctrl+Space`. Updating is the same step with the new ZXP.
+
+### Uninstall
+
+From a checkout of this repository:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\install.ps1
+powershell -ExecutionPolicy Bypass -File scripts\uninstall.ps1          # remove the extension, keep your data
+powershell -ExecutionPolicy Bypass -File scripts\uninstall.ps1 -Purge   # also remove %APPDATA%\EffectsFinder
 ```
 
-Restart Premiere and press `Ctrl+Space`.
-
-The script enables `PlayerDebugMode` in `HKCU\Software\Adobe\CSXS.9..14` — required for unsigned CEP extensions. `uninstall.ps1` leaves that setting in place.
-
-A signed ZXP is built by `scripts\build-zxp.ps1`. Drag it into ZXPInstaller, or unzip it into `%APPDATA%\Adobe\CEP\extensions\com.effectsfinder`. On Premiere 26.x a signed ZXP is verified at every start; runtime state therefore never lives inside the extension folder.
+Both stop the running search window first. Without a checkout, delete the extension folder `%APPDATA%\Adobe\CEP\extensions\com.effectsfinder` (and `%APPDATA%\EffectsFinder` for the data). `PlayerDebugMode` is left enabled — the setting is shared by other unsigned extensions. Restart Premiere afterwards.
 
 ### Requirements
 
@@ -112,28 +120,47 @@ The shell is a separate native process. The CEP launcher starts it so the user d
 
 Full map of processes, the mailbox, the apply chain and state files: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-## Build and test
+## Troubleshooting
+
+| Symptom | Cause and fix |
+|---|---|
+| The search window never appears | WebView2 Runtime missing → only the dockable panel works; install the runtime. For a source install, re-run `install.ps1` (it sets `PlayerDebugMode`). The shell writes `%APPDATA%\EffectsFinder\shell.log`. |
+| The first search takes tens of seconds | QE enumerates every effect once per kind; the result is cached and every next search is instant. |
+| A newly installed effect is not found | The cache survives a Premiere restart — refresh it in the panel (Window → Extensions → Effects Finder). |
+| The hotkey does not fire in Premiere | `Ctrl+Space` may be grabbed by other software. Change the hotkey in the panel. |
+| Odd behavior after an update | Stop `EffectsFinderShell.exe`, re-install, do one full Premiere restart — details in [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md). |
+
+## Build from source
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\build-hotkey.ps1   # native shell
-npm test                                                            # 16 suites, 828 tests
-powershell -ExecutionPolicy Bypass -File scripts\install.ps1
+powershell -ExecutionPolicy Bypass -File scripts\build-hotkey.ps1   # native shell (after any EffectsFinderShell.cs change)
+npm test                                                            # all test suites
+powershell -ExecutionPolicy Bypass -File scripts\install.ps1        # copy the tree into the CEP extensions folder
 ```
 
-See [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) for the full list, the BOM rule, version locations and conventions.
+One full Premiere restart loads the new build; the CEP launcher starts the shell automatically.
+
+The install script enables `PlayerDebugMode` in `HKCU\Software\Adobe\CSXS.9..14` — required for unsigned CEP extensions. A signed ZXP is built by `scripts\build-zxp.ps1` (self-signed certificate — fine for local use and GitHub Releases, not for Adobe Marketplace). On Premiere 26.x a signed ZXP is verified at every start; runtime state therefore never lives inside the extension folder.
+
+Prerequisites, the per-suite test list, BOM rule and conventions: [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md).
 
 ## Documentation
 
 | File | Contents |
 |---|---|
+| [CHANGELOG.md](CHANGELOG.md) | Version history |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Processes, mailbox, data flow, module map |
+| [docs/COMMANDS.md](docs/COMMANDS.md) | Built-in and user commands in detail |
 | [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) | Build, tests, conventions, version locations |
-| [docs/CHANGELOG.md](docs/CHANGELOG.md) | Version history |
-| [docs/COMMANDS.md](docs/COMMANDS.md) | Built-in and user commands |
+| [docs/AGENTS.md](docs/AGENTS.md) | Hard rules for coding agents |
 | [docs/HANDOFF.md](docs/HANDOFF.md) | Current state for the next contributor / agent |
 | [docs/PREMIERE-API-NOTES.md](docs/PREMIERE-API-NOTES.md) | QE DOM / ExtendScript reference, probed facts |
 | [docs/USER-COMMANDS.md](docs/USER-COMMANDS.md) | Writing and installing user commands |
 | [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) | WebView2 SDK and other third-party licenses |
+
+## Contributing
+
+Bug reports and ideas go to [Issues](https://github.com/k0v3R/EffectsFinder/issues) — templates are provided there. Security reports: [SECURITY.md](.github/SECURITY.md) (private disclosure). Code: [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md). By participating you agree to the [Code of Conduct](.github/CODE_OF_CONDUCT.md).
 
 ## Legal and privacy
 

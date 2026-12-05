@@ -16,4 +16,4 @@ powershell -ExecutionPolicy Bypass -File scripts\build-hotkey.ps1
 powershell -ExecutionPolicy Bypass -File scripts\install.ps1
 ```
 
-Run all 16 suites before claiming done. Do not bump the version on your own.
+Run all suites before claiming done. Do not bump the version on your own.

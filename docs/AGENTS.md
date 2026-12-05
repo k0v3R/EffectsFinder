@@ -36,8 +36,7 @@ Never add hints, notifications, status plates, tooltips, or any other informatio
 ## ExtendScript
 
 - `ppro.jsx` and `commands/*.jsx` are ES3. Reserved words as keys or variables (`short`, `in`, `out`, `final`) are parse errors that `node --check` does not catch.
-- These files are UTF-8 **with BOM**. After every edit check the first three bytes (`EF BB BF`) and restore the BOM. Same for `scripts/*.ps1` and `hotkey/EffectsFinderShell.cs`.
-- `scripts/*.ps1`, `hotkey/EffectsFinderShell.cs`, `com.effectsfinder/jsx/ppro.jsx`, and `com.effectsfinder/commands/*.jsx` must be UTF-8 **with BOM**. Windows PowerShell 5.1, csc, and ExtendScript read a BOM-less file as ANSI.
+- `scripts/*.ps1`, `hotkey/EffectsFinderShell.cs`, `com.effectsfinder/jsx/ppro.jsx`, and `com.effectsfinder/commands/*.jsx` must be UTF-8 **with BOM** (`EF BB BF`). Windows PowerShell 5.1, csc, and ExtendScript read a BOM-less file as ANSI. Editing tools write without BOM — restore it after every edit.
 
 ## Version
 

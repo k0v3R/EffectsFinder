@@ -1,14 +1,32 @@
 # Contributing
 
+Thank you for looking at EffectsFinder. Bugs and ideas go to [Issues](https://github.com/k0v3R/EffectsFinder/issues) (templates provided); security reports stay private: [SECURITY.md](../.github/SECURITY.md).
+
+## Prerequisites
+
+- Windows. The native shell and the install scripts are Windows-only.
+- Node.js — the test suites run in plain Node; CI pins version 20.
+- Windows PowerShell 5.1 (built into Windows) — the `scripts/*.ps1`.
+- .NET Framework `csc.exe` — only for the native shell build (`build-hotkey.ps1`).
+- WebView2 SDK (NuGet) and ZXPSignCmd (Adobe’s GitHub) — downloaded by the build scripts at build time only.
+
+## Report a bug
+
+1. Open an issue with the **Bug report** template: Premiere version, Windows version, what happened, steps to reproduce.
+2. Attach `%APPDATA%\EffectsFinder\shell.log` if the search window did not appear.
+3. Check [COMMANDS.md](COMMANDS.md) first if the issue is about a command's intended behavior — several refusals look like bugs (Unnest is silent about fidelity losses, Smart Bins never re-sorts its own bins).
+
+Feature and command ideas: the **Feature or command idea** template — behavior, not implementation.
+
 ## Layout
 
 ```
 com.effectsfinder/     CEP extension (panel, launcher, host script, commands, UI)
-hotkey/                Shell source is ../hotkey/EffectsFinderShell.cs;
-                       this folder holds the built exe (gitignored)
+hotkey/                Shell source (EffectsFinderShell.cs); the built exe lands
+                       here too (gitignored)
 scripts/               install, uninstall, build-hotkey, build-zxp
 tools/                 Node test suites, MCP server, Premiere mock
-docs/                  commands, handoffs, Premiere API notes
+docs/                  architecture, agent rules, commands, handoffs, Premiere API notes
 ```
 
 The installer exes (`dist/EffectsFinder-Plugin.exe`, `dist/EffectsFinder-Commands.exe`) are external artifacts. Their sources are not in this repository.
@@ -29,33 +47,41 @@ powershell -ExecutionPolicy Bypass -File scripts\build-zxp.ps1
 ## Test
 
 ```powershell
-npm test                            # all 16 suites; non-zero exit on any failure
+npm test                            # all suites; non-zero exit on any failure
 node tools\run-all.js               # same, without npm
 
 # Individual suites:
-node tools\test-search.js          # 75
-node tools\test-commands.js        # 34
-node tools\test-modes.js           # 63
-node tools\test-launcher.js        # 54
-node tools\test-bridge.js          #  9
-node tools\test-strings.js         #  4
-node tools\test-smart-bins.js      # 189
-node tools\test-auto-bins.js       # 73
-node tools\test-smart-nest.js      # 66
-node tools\test-close-gaps.js      # 34
-node tools\test-remove-effects.js  # 35
-node tools\test-unnest.js          # 62
-node tools\test-mcp-server.js      # 57
-node tools\test-ppro-listkind.js   # 39
-node tools\test-ppro-apply.js      # 24
-node tools\test-ppro-prefs.js      # 27
+node tools\test-search.js
+node tools\test-commands.js
+node tools\test-modes.js
+node tools\test-launcher.js
+node tools\test-bridge.js
+node tools\test-strings.js
+node tools\test-smart-bins.js
+node tools\test-auto-bins.js
+node tools\test-smart-nest.js
+node tools\test-close-gaps.js
+node tools\test-remove-effects.js
+node tools\test-unnest.js
+node tools\test-mcp-server.js
+node tools\test-ppro-listkind.js
+node tools\test-ppro-apply.js
+node tools\test-ppro-prefs.js
 ```
 
-16 suites, 845 tests, plus `tools/test-lib.js` (harness, not a suite). `node --check` every changed `.js`. For `ppro.jsx` and `commands/*.jsx`, copy to a temporary `.js` and check that; it still will not catch ES3 reserved words.
+`tools/test-lib.js` is the shared harness, not a suite. `node --check` every changed `.js`. For `ppro.jsx` and `commands/*.jsx`, copy to a temporary `.js` and check that; it still will not catch ES3 reserved words.
 
 UI without Premiere: `node tools/mock-host.js --data <dir> [--scale 1.25]`.
 
 Shell self-test: `EffectsFinderShell.exe --selftest --data <dir> --ext <extension path>` → `selftest.txt` + `shell-selftest.png`.
+
+## Development workflow
+
+1. Branch from `master`.
+2. Make the change. The hard rules in [AGENTS.md](AGENTS.md) are rollback-grade, not style advice.
+3. `npm test` green; `node --check` on changed `.js`; BOM restored on changed `.ps1` / `.cs` / `.jsx`.
+4. Update docs when a fact moves — one authoritative place, no restating.
+5. Pull request with the template; CI runs all suites and the BOM check.
 
 ## Install a local build
 
@@ -88,6 +114,7 @@ Change all of them together, and only when the user asked for a bump:
 | `index.html`, `panel.html`, `launcher/index.html` | `?v=NNN` on every css/js sub-resource |
 | `com.effectsfinder/panel.html` | `versionLine` fallback |
 | `com.effectsfinder/jsx/ppro.jsx` | `version` in `$._EFF_` |
+| `package.json` | `version` (metadata only; nothing in CI or the product reads it) |
 
 `scripts/build-zxp.ps1` has a default `$Version` — update it in the same pass.
 
@@ -101,5 +128,6 @@ Change all of them together, and only when the user asked for a bump:
 - Architecture: [ARCHITECTURE.md](ARCHITECTURE.md)
 - Probed Premiere facts: [PREMIERE-API-NOTES.md](PREMIERE-API-NOTES.md)
 - Current state for a new session: [HANDOFF.md](HANDOFF.md)
+- Version history: [CHANGELOG.md](../CHANGELOG.md)
 
 Commits are the history. Do not open a pull request against a rule this file does not state; propose the rule first.

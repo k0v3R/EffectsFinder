@@ -1,6 +1,6 @@
 # Architecture
 
-EffectsFinder is three processes and one file mailbox. This file is the single source of truth for how the pieces fit. Version history lives in [CHANGELOG.md](CHANGELOG.md); coding rules live in [AGENTS.md](AGENTS.md).
+EffectsFinder is three processes and one file mailbox. This file is the single source of truth for how the pieces fit. Version history lives in [CHANGELOG.md](../CHANGELOG.md); coding rules live in [AGENTS.md](AGENTS.md).
 
 ## Processes
 

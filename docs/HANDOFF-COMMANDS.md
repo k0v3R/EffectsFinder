@@ -71,7 +71,7 @@ Inboxes — the only bins that may be deleted, and only when every leaf moved wi
 
 Probed facts this command depends on: `projectItem.moveBin(bin)` exists; `move()` / `moveToBin()` do not (26.2.2). `createBin` is on any ProjectItem. `isAdjustmentLayer()` exists natively. `isMGT` is absent on 26.2.2 — mogrt is detected via media-path `.aegraphic`.
 
-Tests: `tools/test-smart-bins.js`, 189.
+Tests: `tools/test-smart-bins.js`.
 
 ## Auto Bins (`commands/Auto Bins.jsx`)
 
@@ -81,7 +81,7 @@ Numbered Smart-Bins bins are user bins for Auto Bins, and the other way around. 
 
 The Premiere "Motion Graphics Template Media" folder is not an inbox here: at the root it moves whole into Graphics and is never deleted.
 
-Tests: `tools/test-auto-bins.js`, 73.
+Tests: `tools/test-auto-bins.js`.
 
 ## Smart Nest (`commands/Smart Nest.jsx`)
 
@@ -102,7 +102,7 @@ Half-selection (video-only or audio-only of a linked pair): the auto-item cleanu
 
 Smart Bins treats the `Smart Nest` bin as an inbox, so each run starts from a clean inbox.
 
-Tests: `tools/test-smart-nest.js`, 66.
+Tests: `tools/test-smart-nest.js`.
 
 ## Unnest (`commands/Unnest.jsx`)
 
@@ -122,7 +122,7 @@ Probed recipe:
 
 Guard rails: nothing foreign may overlap the target ranges on the target tracks. Partial placement rolls back the placed clips and keeps the nest. Instance halves are removed by name+span signature (reference equality of trackItems is unreliable). A same-named twin on another track is never touched.
 
-Tests: `tools/test-unnest.js`, 62.
+Tests: `tools/test-unnest.js`.
 
 ## Remove Transitions (`commands/Remove Transitions.jsx`)
 
@@ -154,7 +154,7 @@ Probed recipe:
 
 Transitions at moved boundaries are not adjusted. One undo step per moved clip.
 
-Tests: `tools/test-close-gaps.js`, 34.
+Tests: `tools/test-close-gaps.js`.
 
 ## Remove Effects (`commands/Remove Effects.jsx`)
 
@@ -170,7 +170,7 @@ Probed recipe:
 
 One undo step per clip.
 
-Tests: `tools/test-remove-effects.js`, 35.
+Tests: `tools/test-remove-effects.js`.
 
 ## Commands-pack installer
 
@@ -187,13 +187,15 @@ After changing a command's first `//` description line: rebuild the installer ma
 ## Tests and deployment
 
 ```powershell
-node tools\test-smart-bins.js         # 189
-node tools\test-auto-bins.js          # 73
-node tools\test-smart-nest.js         # 66
-node tools\test-close-gaps.js         # 34
-node tools\test-remove-effects.js     # 35
-node tools\test-unnest.js             # 62
+node tools\test-smart-bins.js
+node tools\test-auto-bins.js
+node tools\test-smart-nest.js
+node tools\test-close-gaps.js
+node tools\test-remove-effects.js
+node tools\test-unnest.js
 ```
+
+Counts print at the end of each run (`npm test` / `node tools\run-all.js`).
 
 Deployment targets:
 

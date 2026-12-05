@@ -13,7 +13,7 @@ Suggested skills for the next session: `handoff` (this file), `writing-for-agent
 How the pieces fit: [ARCHITECTURE.md](ARCHITECTURE.md).
 Rules that rollback a violation: [AGENTS.md](AGENTS.md).
 Build, tests, version locations: [CONTRIBUTING.md](CONTRIBUTING.md).
-Version history: [CHANGELOG.md](CHANGELOG.md).
+Version history: [CHANGELOG.md](../CHANGELOG.md).
 
 ## Where a new session should look first
 
@@ -31,10 +31,10 @@ Do not restate those files here. If a fact moved, move it once and point at it.
 
 ## Current state
 
-- Tree version: **0.8.7**. Tag `v0.8.7` exists; later work is on the default branch without a version bump.
-- 16 Node suites, 828 tests, all green at the last full run (2026-11-21 docs pass; no code change since).
-- `tools/test-plugin-installer.js` left the repository on 2026-11-21 (external tooling in `.zwork\scripts\`). Repo runs are 16 suites, not 17.
-- Installer sources are not in the repo (since 2026-11-18). `dist\EffectsFinder-Plugin.exe` and `dist\EffectsFinder-Commands.exe` are external artifacts.
+- Tree version: **0.8.8**. Tag `v0.8.8` exists; the GitHub release carries `EffectsFinder-0.8.8.zxp`.
+- 16 Node suites, all green (full run 2026-12-06).
+- Installer test tooling lives outside the repo (`.zwork\scripts\`); repo runs are 16 suites.
+- Installer exes (`dist\EffectsFinder-Plugin.exe`, `dist\EffectsFinder-Commands.exe`) are external artifacts; their sources are not in the repo.
 - Premiere Pro 26.2.2 is installed on the development machine. Live probes go through the mailbox or `tools/mcp-server.js`.
 - The MCP server is not connected to a client in this workspace. Connection snippet: [ARCHITECTURE.md](ARCHITECTURE.md), mailbox section.
 
@@ -72,10 +72,6 @@ Work only on these, or on what the user asks next.
 
 Command-scoped open items live in [docs/HANDOFF-COMMANDS.md](HANDOFF-COMMANDS.md) → Open items: missing Remove Transitions mock suite, Remove Effects audio side unverified, Unnest audio-nest e2e, `qe.project.getSequenceAt` probe, Slip/Slide and Speed/Reverse backlog.
 
-### Documentation (this pass)
-
-This restructure (2026-11-24) moved architecture, rules, build, and history out of the old handoff into [ARCHITECTURE.md](ARCHITECTURE.md), [AGENTS.md](AGENTS.md), [CONTRIBUTING.md](CONTRIBUTING.md), [CHANGELOG.md](CHANGELOG.md). The old Russian `docs/README.md` is replaced by the English root README. A stale `§` reference from an older note points into one of those four files.
-
 ## Pitfalls that are easy to re-bite
 
 The mechanical ones (BOM, ES3 reserved words, wholesale `.cs`/`.jsx` copies) are in [AGENTS.md](AGENTS.md). The host ones (CEP links, CEF throttling, `createNewSequence` modal, ZXP signature) are in [ARCHITECTURE.md](ARCHITECTURE.md).
@@ -89,7 +85,7 @@ Three that do not fit those files:
 ## Session-start checklist
 
 1. Read this file, [AGENTS.md](AGENTS.md), and the section of [ARCHITECTURE.md](ARCHITECTURE.md) that matches the task.
-2. `node tools\test-lib.js` is not a suite. Run the suites that cover the files you will touch; run all 16 before claiming done.
+2. `node tools\test-lib.js` is not a suite. Run the suites that cover the files you will touch; run all suites before claiming done.
 3. After a `.cs` change, rebuild the exe. After a `ppro.jsx` / page / manifest change, reinstall and restart Premiere.
 4. New host recipe: probe first, then implement, then pin with a mock test.
 5. Do not bump the version, do not create a zip backup, do not add UI text.
