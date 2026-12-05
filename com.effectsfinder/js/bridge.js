@@ -133,6 +133,17 @@
     hostCall: hostCall,
     ensureHostLoaded: ensureHostLoaded,
 
+    /* CEP extension folder path (empty outside CEP); panel uses it to read
+       CSXS/manifest.xml without a sync XHR. */
+    cepSystemPath: function (kind) {
+      try {
+        if (!window.__adobe_cep__ || typeof window.__adobe_cep__.getSystemPath !== 'function') return '';
+        return cepSystemPath(kind);
+      } catch (e) {
+        return '';
+      }
+    },
+
     /* Run ExtendScript. Outside a host returns an empty string (demo mode). */
     evalScript: function (script, callback) {
       var cb = (typeof callback === 'function') ? callback : function () {};

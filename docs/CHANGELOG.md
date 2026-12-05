@@ -4,14 +4,27 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Dates a
 
 ## [Unreleased]
 
+## [0.8.8] — 2026-12-05
+
+Applied to `AppVersion`, manifest versions and `?v=088`, `ppro.jsx`, `panel.html`, `build-zxp.ps1`.
+
 ### Added
 
 - GitHub packaging: screenshots of the real UI (`docs/img/`), social preview banner, `THIRD-PARTY-NOTICES.md`, issue templates, `SECURITY.md`, `CODE_OF_CONDUCT.md`, `package.json` + `tools/run-all.js` (`npm test`), Actions workflow (tests + BOM check).
+- Launcher: event-driven mailbox — Node.js `fs.watch` (manifest `--enable-nodejs`/`--mixed-context`, CEP 12) replaces the 50 ms poll; a 1 s safety scan catches lost events, a 5 s maintenance timer keeps heartbeat/sweep/spawn-retry going. Without Node the classic 50 ms pump runs unchanged.
+- Launcher debug port 8089 in `.debug` (the panel keeps 8088).
+- CONTRIBUTING: "CEP diagnostics" — CEP log levels and files, crash dumps, debug ports, known CEP 12 quirks, ZXPSignCmd KnownIssue2024, PProPanel as the reference Premiere sample.
 
 ### Changed
 
 - Documentation restructured: English `README.md` at the root; architecture in `ARCHITECTURE.md`; agent rules in `AGENTS.md`; build and tests in `CONTRIBUTING.md`; version history here. `docs/HANDOFF.md` rewritten as a current-state briefing (no changelog sediment). `docs/COMMANDS.md` and the old Russian `docs/README.md` replaced.
 - README redesigned for GitHub (badges, screenshots, legal/privacy section). WebView2 third-party notices moved out of the gitignored `com.effectsfinder/hotkey/webview2/` folder.
+- Settings panel: the default browser context menu is disabled (CEP 12 cookbook recommendation; all fields are readonly).
+- Settings panel: the bundle version is read via `cep.fs.readFile` of `CSXS/manifest.xml` (the sync XHR stays as the fallback and covers demo mode).
+
+### Fixed
+
+- Launcher: a shell that ran once and exited is now respawned instantly via `cep.process.onquit`; before, it stayed dead until the next Premiere restart.
 
 ## [0.8.7] — 2026-11-15
 

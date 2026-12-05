@@ -8,7 +8,7 @@
 </style>
 </head>
 <body>
-<script src="launcher.js?v=087"></script>
+<script src="launcher.js?v=088"></script>
 <script>
   /* Invisible page: lives for the whole Premiere session, launches the native
      hotkey helper and serves its file mailbox. All errors are silenced —
@@ -52,6 +52,18 @@
             if (!cepProcess || typeof cepProcess.createProcess !== 'function') return null;
             return cepProcess.createProcess(path, '--data', dataDir, '--ext', extPath);
           },
+          /* Optional adapters: both null → classic 50 ms pump. */
+          watch: function () {
+            try {
+              if (typeof require !== 'function') return null;
+              var nodeFs = require('fs');
+              if (!nodeFs || typeof nodeFs.watch !== 'function') return null;
+              return function (dir, cb) { return nodeFs.watch(dir, cb); };
+            } catch (e) { return null; }
+          }(),
+          onQuit: (cepProcess && typeof cepProcess.onquit === 'function')
+            ? function (pid, cb) { return cepProcess.onquit(pid, cb); }
+            : null,
           setTimeout: function (fn, ms) { return window.setTimeout(fn, ms); },
           log: function (m) {
             try { console.log('[EffectsFinder launcher] ' + m); } catch (e) { /* ignore */ }

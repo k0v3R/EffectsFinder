@@ -40,9 +40,14 @@ page (index.html / panel.html)
        └─ CEP mode: __adobe_cep__.evalScript (direct, no mailbox)
             (panel prefs calls in CEP go this way)
 
-launcher.js  (inside Premiere, 50 ms poll)
+launcher.js  (inside Premiere)
+  └─ req pickup: fs.watch events (Node, CEP 12 flags --enable-nodejs/--mixed-context),
+     plus a 1 s safety scan for lost events; without Node — the classic 50 ms pump
   └─ reads req-<id>.json → cep.evalScript → ppro.jsx
   └─ writes res-<id>.json  (tmp + rename)
+  └─ heartbeat + stale sweep + spawn retry every 5 s (maintenance timer)
+  └─ shell death: cep.process.onquit → instant respawn (without it a shell that
+     ran once and exited was never relaunched this session)
 
 shell reads res-<id>.json → resolves the pending promise
 ```
@@ -171,6 +176,6 @@ Live Premiere facts are probed through the mailbox (`ef_probe` or a hand-written
 - **QE DOM is the only apply path.** Official DOM cannot add effects. QE is undocumented; every recipe is probed on 26.2.2 before it is trusted.
 - **ExtendScript is ES3.** Reserved words (`short`, `in`, `out`, `final`) are parse errors that `node --check` does not catch.
 - **CEP pages cannot open links** with `window.open`. Use `cep.util.openURLInDefaultBrowser`.
-- **CEF sleeps in the background** without `--disable-background-timer-throttling` and siblings in the launcher manifest.
+- **CEF sleeps in the background** without `--disable-background-timer-throttling` and siblings in the launcher manifest; timers degrade to ~1/s. `fs.watch` events (Node in CEP 12) are immune, which is why req pickup became event-driven with the 50 ms pump kept only as fallback.
 - **`project.createNewSequence` opens a modal** on 26.2.2 and blocks `evalScript`. Commands avoid it.
 - **UXP is not a drop-in replacement.** No QE DOM there. CEP retirement: Marketplace submissions stop Dec 2027, disabled by default Dec 2028, removed from apps starting Dec 2029. ExtendScript is not affected.

@@ -36,7 +36,7 @@ node tools\run-all.js               # same, without npm
 node tools\test-search.js          # 75
 node tools\test-commands.js        # 34
 node tools\test-modes.js           # 63
-node tools\test-launcher.js        # 37
+node tools\test-launcher.js        # 54
 node tools\test-bridge.js          #  9
 node tools\test-strings.js         #  4
 node tools\test-smart-bins.js      # 189
@@ -51,7 +51,7 @@ node tools\test-ppro-apply.js      # 24
 node tools\test-ppro-prefs.js      # 27
 ```
 
-16 suites, 828 tests, plus `tools/test-lib.js` (harness, not a suite). `node --check` every changed `.js`. For `ppro.jsx` and `commands/*.jsx`, copy to a temporary `.js` and check that; it still will not catch ES3 reserved words.
+16 suites, 845 tests, plus `tools/test-lib.js` (harness, not a suite). `node --check` every changed `.js`. For `ppro.jsx` and `commands/*.jsx`, copy to a temporary `.js` and check that; it still will not catch ES3 reserved words.
 
 UI without Premiere: `node tools/mock-host.js --data <dir> [--scale 1.25]`.
 
@@ -65,6 +65,17 @@ powershell -ExecutionPolicy Bypass -File scripts\install.ps1
 ```
 
 One full Premiere restart loads the new `ppro.jsx`, pages, and shell. `?v=NNN` in the manifest busts the CEP page cache.
+
+## CEP diagnostics
+
+Source: the CEP 12 Debugging Handbook in [Adobe-CEP/CEP-Resources](https://github.com/Adobe-CEP/CEP-Resources).
+
+- **Remote debug**: `.debug` maps the panel to port 8088 and the launcher to 8089; open `http://localhost:PORT` in Chrome. Unsigned loading needs `PlayerDebugMode=1` — `install.ps1` already sets it for CSXS.9…14.
+- **CEP logs**: set `LogLevel` (string `6`) under `HKCU\Software\Adobe\CSXS.<N>` where `<N>` is the host's CEP version, restart Premiere, then read `%TEMP%\CEP<N>-PPRO*.log` (engine) and the `CEPHtmlEngine<N>-PPRO-*-renderer.log` siblings.
+- **Crash dumps**: `%APPDATA%\Adobe\CRLogs\dumps`.
+- **Known CEP 12 quirks** (Issues.md): `getOSInformation` misreports Win 11 — never rely on it; SharedArrayBuffer/COOP blank panels do not apply (we do not use SharedArrayBuffer); the strict CSP/SameSite tightening of CEP 11 does not bite (no remote content).
+- **Signing**: ZXPSignCmd 4.1.103 is the newest. KnownIssue2024 (blank panels after UPIA installs — symlinks extracted as text files) does not affect `install.ps1`, which copies files directly, but keep it in mind when triaging other people's ZXP reports.
+- **Reference samples**: [Adobe-CEP/Samples](https://github.com/Adobe-CEP/Samples) → `PProPanel` is the canonical Premiere CEP panel; use it to cross-check QE/DOM recipes (our own facts stay in [PREMIERE-API-NOTES.md](PREMIERE-API-NOTES.md)).
 
 ## Version locations
 

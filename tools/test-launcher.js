@@ -58,7 +58,8 @@ function makeFs() {
   };
 }
 
-function makeEnv(mockEval) {
+function makeEnv(mockEval, extra) {
+  extra = extra || {};
   var fs = makeFs();
   var spawned = [];
   var logs = [];
@@ -84,7 +85,10 @@ function makeEnv(mockEval) {
     isMac: false,
     createProcess: function (path, dataDir, extPath) {
       spawned.push({ path: path, dataDir: dataDir, extPath: extPath });
+      return extra.pid === undefined ? undefined : { data: extra.pid, err: 0 };
     },
+    watch: extra.watch !== undefined ? extra.watch : null,
+    onQuit: extra.onQuit !== undefined ? extra.onQuit : null,
     setTimeout: function () { return 1; },
     log: function (m) { logs.push(m); }
   });
@@ -220,5 +224,77 @@ ok(renames.length === 1 && renames[0][0] === resAPath + '.tmp' && renames[0][1] 
   'the reply is published by renaming res-<id>.json.tmp onto the final name', JSON.stringify(renames));
 ok(!!envA.fs.files[resAPath] && envA.fs.files[resAPath + '.tmp'] === undefined,
   'the final reply exists and no tmp file is left behind');
+
+console.log('fs.watch mode:');
+var envW = makeEnv(null, {
+  watch: function (dir, cb) { envW.watchCb = cb; return { on: function () {} }; }
+});
+envW.app.start();
+ok(envW.app.state.watchMode === true, 'watch mode engaged when the adapter works', String(envW.app.state.watchMode));
+ok(typeof envW.watchCb === 'function', 'watcher registered on the bridge directory');
+ok(envW.logs.join('|').indexOf('fs.watch active') !== -1, 'watch mode logged', envW.logs.join('|'));
+envW.fs.files['/userdata/EffectsFinder/bridge/req-5001.json'] = JSON.stringify({ id: '5001', script: '2+2' });
+envW.watchCb();
+var resW = envW.fs.files['/userdata/EffectsFinder/bridge/res-5001.json'];
+ok(!!resW && JSON.parse(resW).result === 'ok:2+2', 'watch event picks up the request without the pump', resW);
+
+var envWT = makeEnv(null, { watch: function () { throw new Error('watch broken'); } });
+envWT.app.start();
+ok(envWT.app.state.watchMode === false, 'a throwing watch adapter falls back to polling');
+envWT.fs.files['/userdata/EffectsFinder/bridge/req-5002.json'] = JSON.stringify({ id: '5002', script: '1+1' });
+envWT.app.pumpOnce();
+ok(!!envWT.fs.files['/userdata/EffectsFinder/bridge/res-5002.json'], 'polling still serves the mailbox after fallback');
+
+var envWF = makeEnv(null, { watch: function () { return null; } });
+envWF.app.start();
+ok(envWF.app.state.watchMode === false, 'a null watcher falls back to polling');
+
+console.log('shell quit respawn:');
+var registered = [];
+var quitCb = null;
+var envQ = makeEnv(null, {
+  pid: 4321,
+  onQuit: function (pid, cb) { registered.push(pid); quitCb = cb; }
+});
+envQ.app.start();
+ok(envQ.app.state.spawned === true, 'shell considered spawned');
+ok(registered.length === 1 && registered[0] === 4321, 'onquit registered with the spawned pid', JSON.stringify(registered));
+quitCb();
+ok(envQ.spawned.length === 2, 'shell respawned after the quit callback', String(envQ.spawned.length));
+ok(envQ.app.state.spawnAttempts === 1, 'spawn attempts reset before the respawn', String(envQ.app.state.spawnAttempts));
+
+var registered2 = [];
+var envQ2 = makeEnv(null, {
+  onQuit: function (pid, cb) { registered2.push(pid); }
+});
+envQ2.app.start();
+ok(registered2.length === 0, 'no pid → onquit is not registered');
+
+var registered3 = [];
+var envQ3 = makeEnv(null, {
+  pid: -1,
+  onQuit: function (pid, cb) { registered3.push(pid); }
+});
+envQ3.app.start();
+ok(registered3.length === 0, 'pid -1 (spawn error) → onquit is not registered');
+
+console.log('watch-mode maintenance:');
+var envM = makeEnv(null, {
+  watch: function (dir, cb) { return { on: function () {} }; }
+});
+envM.app.start();
+var nowMs = new Date().getTime();
+delete envM.fs.files['/userdata/EffectsFinder/launcher-alive.txt'];
+envM.app.maintenance(nowMs);
+ok(envM.fs.files['/userdata/EffectsFinder/launcher-alive.txt'] !== undefined, 'maintenance keeps the heartbeat fresh');
+envM.fs.files['/userdata/EffectsFinder/bridge/res-6001.json'] = '{"id":"6001"}';
+envM.fs.mtimes['/userdata/EffectsFinder/bridge/res-6001.json'] = Math.floor(nowMs / 1000) - 3600;
+envM.app.maintenance(nowMs + 20000);
+ok(envM.fs.files['/userdata/EffectsFinder/bridge/res-6001.json'] === undefined, 'maintenance sweeps aged-out mailbox files');
+ok(envM.app.state.swept >= 1, 'swept counter counts the aged-out file', String(envM.app.state.swept));
+envM.fs.files['/userdata/EffectsFinder/bridge/res-6002.json'] = '{"id":"6002"}';
+envM.fs.mtimes['/userdata/EffectsFinder/bridge/res-6002.json'] = Math.floor(nowMs / 1000);
+envM.app.maintenance(nowMs + 40000);
+ok(envM.fs.files['/userdata/EffectsFinder/bridge/res-6002.json'] !== undefined, 'fresh mailbox files survive maintenance');
 
 lib.finish();

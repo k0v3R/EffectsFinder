@@ -8,6 +8,9 @@
  *    ApplicationActivate), launches the shell and acts as its "hands" inside:
  *    the shell drops req-<id>.json {id, script}, the launcher runs the
  *    ExtendScript and writes res-<id>.json {id, result, ok[, error]}.
+ *  - with Node.js (CEP 12, --enable-nodejs) req pickup is event-driven via
+ *    fs.watch; otherwise the classic 50 ms pump runs. cep.process.onquit gives
+ *    an instant respawn when the shell dies. Both degrade gracefully.
  *
  * Why a file mailbox instead of TCP: no ports and no firewall prompts.
  * Why nothing is written into the extension folder: Premiere checks the ZXP
@@ -28,6 +31,14 @@
 
   var PUMP_MS = 50;
 
+  /* Event-driven mode (Node's fs.watch, CEP 12): mailbox events are picked up
+     instantly, WATCH_SAFETY_MS is the insurance scan for lost events,
+     MAINT_MS keeps the heartbeat/sweep/spawn-retry going. Without Node the
+     classic PUMP_MS pump runs as before. */
+  var WATCH_SAFETY_MS = 1000;
+  var MAINT_MS = 5000;
+  var SWEEP_EVERY_MS = 10000; /* same cadence as SWEEP_EVERY_TICKS in pump mode */
+
   function create(opts) {
     var fs = opts.fs;
     var cep = opts.cep;
@@ -47,7 +58,8 @@
       handled: 0,
       evals: 0,
       errors: 0,
-      swept: 0
+      swept: 0,
+      watchMode: false
     };
 
     function ok(r) { return !!r && r.err === 0; }
@@ -76,13 +88,38 @@
         return false;
       }
       try {
-        opts.createProcess(shellPath, dataDir, opts.extPath);
+        var created = opts.createProcess(shellPath, dataDir, opts.extPath);
         state.spawned = true;
+        watchForQuit(created);
         log('shell launched: ' + shellPath);
       } catch (e) {
         log('createProcess: ' + e);
       }
       return state.spawned;
+    }
+
+    /* Instant respawn when the shell dies (cep.process.onquit adapter); without
+       it the old behavior stands — a shell that ran once and exited was never
+       relaunched this session. */
+    function watchForQuit(created) {
+      if (typeof opts.onQuit !== 'function' || !created) return;
+      var pid = typeof created === 'object' ? created.data : created;
+      if (pid === undefined || pid === null || pid === -1) return;
+      try {
+        opts.onQuit(pid, function () {
+          try {
+            if (!state.spawned) return; /* stale callback: already handled */
+            state.spawned = false;
+            state.spawnAttempts = 0;
+            log('shell exited, respawning');
+            spawnShell();
+          } catch (e) {
+            log('respawn: ' + e);
+          }
+        });
+      } catch (e) {
+        log('onquit: ' + e);
+      }
     }
 
     /* Reply envelope: {id, result, ok} (+ error when ok=false). The shell reads
@@ -182,25 +219,33 @@
       }
     }
 
-    /* One pass: heartbeat + mailbox processing. Never throws. */
+    /* Mailbox scan only (no heartbeat/maintenance): a req-* file is picked up
+       and executed. Used by the pump and by fs.watch events alike. Never throws
+       beyond what handleRequest already contains. */
+    function scanMailbox() {
+      var list = null;
+      try { list = fs.readdir(bridgeDir); } catch (e) { list = null; }
+      if (ok(list) && list.data) {
+        for (var i = 0; i < list.data.length; i++) {
+          var name = String(list.data[i]);
+          if (name.indexOf('req-') !== 0 || name.slice(-5) !== '.json') continue;
+          try {
+            handleRequest(name);
+          } catch (e) {
+            state.errors++;
+            log('handle ' + name + ': ' + e);
+          }
+        }
+      }
+    }
+
+    /* One pump pass: heartbeat + mailbox + periodic housekeeping. Never throws.
+       Behavior unchanged since v0.8.x — all tests drive this directly. */
     function pumpOnce() {
       try {
         ensureDirs();
         writeFile(alivePath, String(new Date().getTime()));
-        var list = null;
-        try { list = fs.readdir(bridgeDir); } catch (e) { list = null; }
-        if (ok(list) && list.data) {
-          for (var i = 0; i < list.data.length; i++) {
-            var name = String(list.data[i]);
-            if (name.indexOf('req-') !== 0 || name.slice(-5) !== '.json') continue;
-            try {
-              handleRequest(name);
-            } catch (e) {
-              state.errors++;
-              log('handle ' + name + ': ' + e);
-            }
-          }
-        }
+        scanMailbox();
         if (state.ticks > 0 && state.ticks % SWEEP_EVERY_TICKS === 0) {
           state.swept += sweepStale(new Date().getTime(), true);
         }
@@ -210,6 +255,65 @@
         log('pump: ' + e);
       }
       state.ticks++;
+    }
+
+    /* Watch-mode maintenance: heartbeat, age-gated sweep (time-based instead of
+       the pump's tick counter), spawn retry every pass while unspawned. */
+    var lastSweepMs = 0;
+    function maintenance(nowMs) {
+      ensureDirs();
+      writeFile(alivePath, String(nowMs));
+      if (nowMs - lastSweepMs >= SWEEP_EVERY_MS) {
+        lastSweepMs = nowMs;
+        state.swept += sweepStale(nowMs, true);
+      }
+      if (!state.spawned) spawnShell();
+    }
+
+    var polling = false;
+    /* Watcher death (directory recreated, OS-side failure): degrade to the
+       classic pump exactly once. */
+    function fallBackToPolling() {
+      if (!state.watchMode) return;
+      state.watchMode = false;
+      log('fs.watch error, polling');
+      if (polling) return;
+      polling = true;
+      setTimer(tick, PUMP_MS);
+    }
+
+    function startWatch() {
+      if (typeof opts.watch !== 'function') return false;
+      var watcher = null;
+      try {
+        watcher = opts.watch(bridgeDir, function () {
+          try { scanMailbox(); } catch (e) { /* safety scan will retry */ }
+        });
+      } catch (e) {
+        return false;
+      }
+      if (!watcher) return false;
+      state.watchMode = true;
+      log('fs.watch active');
+      if (watcher && typeof watcher.on === 'function') {
+        try { watcher.on('error', fallBackToPolling); } catch (e) { /* ignore */ }
+      }
+      /* Safety scan: catches events lost across CEF idles. */
+      setTimer(function safety() {
+        if (!state.watchMode) return;
+        try { scanMailbox(); } catch (e) { /* ignore */ }
+        setTimer(safety, WATCH_SAFETY_MS);
+      }, WATCH_SAFETY_MS);
+      /* Heartbeat / sweep / spawn retry. */
+      setTimer(function maint() {
+        if (!state.watchMode) return;
+        try { maintenance(new Date().getTime()); } catch (e) {
+          state.errors++;
+          log('maintenance: ' + e);
+        }
+        setTimer(maint, MAINT_MS);
+      }, MAINT_MS);
+      return true;
     }
 
     function tick() {
@@ -224,12 +328,17 @@
       state.swept += sweepStale(new Date().getTime(), false); /* strays from the previous session */
       pumpOnce();      /* first pass right away: alive file and mailbox processing */
       spawnShell();
-      setTimer(tick, PUMP_MS);
+      if (!startWatch()) {
+        log('fs.watch unavailable, polling');
+        setTimer(tick, PUMP_MS);
+      }
     }
 
     return {
       start: start,
       pumpOnce: pumpOnce,
+      scanMailbox: scanMailbox,
+      maintenance: maintenance,
       spawnShell: spawnShell,
       state: state,
       paths: {

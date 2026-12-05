@@ -157,7 +157,9 @@
   .set-version a:hover { color: #cfcfcf; text-decoration: underline; }
 </style>
 </head>
-<body>
+<!-- oncontextmenu: no default browser menu (Back/Forward/View Source), per the
+     CEP 12 cookbook; all fields are readonly, right click has no use here. -->
+<body oncontextmenu="return false">
 
   <div class="set-group">
 
@@ -216,8 +218,8 @@
     <a id="authorLink">by k0v3R</a>
   </div>
 
-<script src="js/bridge.js?v=087"></script>
-<script src="js/strings.js?v=087"></script>
+<script src="js/bridge.js?v=088"></script>
+<script src="js/strings.js?v=088"></script>
 <script>
 /*
  * Effects Finder settings panel. The search lives in a separate frameless
@@ -509,20 +511,34 @@
     els.versionLine = document.getElementById('versionLine');
 
     var manifestVersion = '';
+    /* Preferred: cep.fs.readFile of the manifest (no sync-XHR quirks).
+       Fallback: the old sync XHR (also covers demo mode via status 0). */
     try {
-      var xhr = new XMLHttpRequest();
-      xhr.open('GET', 'CSXS/manifest.xml', false);
-      xhr.send(null);
-      if (xhr.status === 0 || xhr.status === 200) {
-        var m = /ExtensionBundleVersion="([^"]+)"/.exec(xhr.responseText);
-        if (m) manifestVersion = m[1];
+      var extDir = EFBridge.cepSystemPath('extension');
+      if (extDir && window.cep && window.cep.fs) {
+        var manifestText = window.cep.fs.readFile(extDir.replace(/\\/g, '/') + '/CSXS/manifest.xml');
+        if (manifestText && manifestText.err === 0 && manifestText.data) {
+          var mm = /ExtensionBundleVersion="([^"]+)"/.exec(manifestText.data);
+          if (mm) manifestVersion = mm[1];
+        }
       }
-    } catch (e) { manifestVersion = ''; }
+    } catch (eFs) { manifestVersion = ''; }
+    if (!manifestVersion) {
+      try {
+        var xhr = new XMLHttpRequest();
+        xhr.open('GET', 'CSXS/manifest.xml', false);
+        xhr.send(null);
+        if (xhr.status === 0 || xhr.status === 200) {
+          var m = /ExtensionBundleVersion="([^"]+)"/.exec(xhr.responseText);
+          if (m) manifestVersion = m[1];
+        }
+      } catch (e) { manifestVersion = ''; }
+    }
 
     state.mock = !window.__adobe_cep__;
     EFBridge.mock = state.mock;
     document.getElementById('authorLink').textContent = 'by k0v3R';
-    els.versionLine.textContent = 'Effects Finder ' + (manifestVersion || '0.8.7') + (state.mock ? ' (demo)' : '');
+    els.versionLine.textContent = 'Effects Finder ' + (manifestVersion || '0.8.8') + (state.mock ? ' (demo)' : '');
     document.getElementById('authorLink').addEventListener('click', openAuthorLink);
 
     document.addEventListener('keydown', onKey);
