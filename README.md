@@ -1,7 +1,5 @@
 <div align="center">
 
-<img src="docs/img/banner.png" alt="EffectsFinder — native search bar for Adobe Premiere Pro" width="100%">
-
 # EffectsFinder
 
 **A native search bar for Adobe Premiere Pro effects, transitions and commands.**
