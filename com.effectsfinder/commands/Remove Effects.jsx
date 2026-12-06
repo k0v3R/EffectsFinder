@@ -29,6 +29,7 @@
  */
 
 var reSelClips = 0;
+var reSelLocked = 0;
 var reCleared = 0;
 var reRemoved = 0;
 var reFailed = 0;
@@ -87,8 +88,11 @@ var reHalfFrameTicks = EF_frameSeconds(reSeq) * EF_TICKS_PER_SECOND / 2;
 var reHaveQe = false;
 var reQseq = null;
 try {
+  /* app.enableQE() runs FIRST, unconditionally: the qe global does not
+     exist until it runs (the Smart Nest recipe). Gating it behind a
+     typeof qe check left a QE-cold session with a false "unavailable". */
+  app.enableQE();
   if (typeof qe !== 'undefined' && typeof qe.project !== 'undefined') {
-    app.enableQE();
     reQseq = qe.project.getActiveSequence();
     reHaveQe = !!reQseq && typeof reQseq.getVideoTrackAt === 'function' && typeof reQseq.getAudioTrackAt === 'function';
   }
@@ -111,15 +115,15 @@ for (var reG = 0; reG < reGroups.length; reG++) {
   for (var reT = 0; reT < reNT; reT++) {
     var reTrack = null;
     try { reTrack = reTracksList[reT]; } catch (eTr) { reTrack = null; }
-    if (!reTrack || reLocked(reTrack)) continue;
+    if (!reTrack) continue;
+    var reLockedTrack = reLocked(reTrack);
     var reN = 0;
     try { reN = reTrack.clips.numItems; } catch (eC) { reN = 0; }
     if (reN < 1) continue;
 
-    var reQtr = null;
-    try { reQtr = reQseq[reGet](reT); } catch (eQ2) { reQtr = null; }
-    if (!reQtr) { reNoQe += reN; continue; }
-
+    /* selection scan on the DOM track comes FIRST, on locked tracks too —
+       the honest counters: every selected clip is counted where it lives */
+    var reSelOnTrack = [];
     for (var reI = 0; reI < reN; reI++) {
       var reClip = null;
       try { reClip = reTrack.clips[reI]; } catch (eC2) { reClip = null; }
@@ -127,16 +131,28 @@ for (var reG = 0; reG < reGroups.length; reG++) {
       var reSel = false;
       try { reSel = reClip.isSelected() === true; } catch (eS) { reSel = false; }
       if (!reSel) continue;
-      reSelClips++;
+      reSelOnTrack.push({ clip: reClip, idx: reI });
+    }
+    if (reSelOnTrack.length === 0) continue;
+    if (reLockedTrack) { reSelLocked += reSelOnTrack.length; continue; }
+    reSelClips += reSelOnTrack.length;
+
+    var reQtr = null;
+    try { reQtr = reQseq[reGet](reT); } catch (eQ2) { reQtr = null; }
+    if (!reQtr) { reNoQe += reSelOnTrack.length; continue; }
+
+    for (var reI2 = 0; reI2 < reSelOnTrack.length; reI2++) {
+      var reItem = reSelOnTrack[reI2];
+      var reClip2 = reItem.clip;
 
       var reBefore = -1;
-      try { reBefore = reClip.components.numItems; } catch (eB) { reBefore = -1; }
+      try { reBefore = reClip2.components.numItems; } catch (eB) { reBefore = -1; }
       var reName = '';
-      try { reName = String(reClip.name); } catch (eN) { reName = ''; }
+      try { reName = String(reClip2.name); } catch (eN) { reName = ''; }
 
       var reQclip = null;
       var reStartTicks = NaN;
-      try { reStartTicks = Number(reClip.start.ticks); } catch (eST) { reStartTicks = NaN; }
+      try { reStartTicks = Number(reClip2.start.ticks); } catch (eST) { reStartTicks = NaN; }
       if (!isNaN(reStartTicks)) {
         try { reQclip = reQeClipAt(reQtr, reStartTicks, reHalfFrameTicks); } catch (eQ3) { reQclip = null; }
       }
@@ -158,7 +174,7 @@ for (var reG = 0; reG < reGroups.length; reG++) {
 
       /* verify against the live component count (a fresh DOM read) */
       var reAfter = -1;
-      try { reAfter = reTrack.clips[reI].components.numItems; } catch (eA) { reAfter = -1; }
+      try { reAfter = reTrack.clips[reItem.idx].components.numItems; } catch (eA) { reAfter = -1; }
       if (reBefore >= 0 && reAfter >= 0 && reAfter < reBefore) {
         reCleared++;
         reRemoved += (reBefore - reAfter);
@@ -170,6 +186,9 @@ for (var reG = 0; reG < reGroups.length; reG++) {
 /* ---------- report ---------- */
 
 if (reSelClips === 0) {
+  if (reSelLocked > 0) {
+    return { ok: false, message: 'Remove Effects: the selection is on locked track(s) — unlock them first.' };
+  }
   return { ok: false, message: 'Remove Effects: no clips selected on the timeline.' };
 }
 if (reRemoved === 0) {
@@ -177,11 +196,13 @@ if (reRemoved === 0) {
   if (reFailed > 0) reMsg += ' ' + reFailed + ' clip(s) failed.';
   if (reNoQe > 0) reMsg += ' ' + reNoQe + ' clip(s) skipped — no removeEffects API.';
   if (reSkipped > 0) reMsg += ' ' + reSkipped + ' clip(s) skipped — QE clip mismatch.';
+  if (reSelLocked > 0) reMsg += ' ' + reSelLocked + ' selected clip(s) on locked track(s) not touched.';
   return { ok: false, message: reMsg };
 }
 var reMsg2 = 'Removed ' + reRemoved + ' effect component(s) from ' + reCleared + ' clip(s).';
 if (reFailed > 0) reMsg2 += ' ' + reFailed + ' failed.';
 if (reNoQe > 0) reMsg2 += ' ' + reNoQe + ' skipped (no removeEffects API).';
 if (reSkipped > 0) reMsg2 += ' ' + reSkipped + ' skipped (QE clip mismatch).';
+if (reSelLocked > 0) reMsg2 += ' ' + reSelLocked + ' selected on locked track(s) not touched.';
 reMsg2 += ' One undo step per clip.';
 return { ok: true, message: reMsg2 };

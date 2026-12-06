@@ -47,7 +47,7 @@ DOM `trackItem` (officially documented; our Smart Nest / Remove Transitions expe
 | `seq.insertClip(item, time, vTrack, aTrack)` | insert (ripple) |
 | `seq.overwriteClip(item, time, vTrack, aTrack)` | 4-arg form verified by us (Smart Nest); `-1` track index silently fails |
 | `clip.remove(inRipple, inAlignToVideo)` | matches our probe: `remove(false, false)` = non-ripple (Smart Nest); 0/1-arg forms throw "Not Enough Parameters" |
-| `clip.move(newInPoint)` | **live-verified 26.2.2: a RELATIVE shift** — `start += arg`, `end += arg` (an "absolute" target landed at `start + target`; consecutive moves add up). Place at P with `move(Time(P − start))`. Used by Close Gaps |
+| `clip.move(newInPoint)` | **live-verified 26.2.2: a RELATIVE shift** — `start += arg`, `end += arg` (an "absolute" target landed at `start + target`; consecutive moves add up). Place at P with `move(Time(P − start))`. No current command uses it |
 | `clip.getSpeed()` / `clip.isSpeedReversed()` | [needs live probe] |
 
 QE `trackItem` (all **[needs live probe]** unless noted):
@@ -57,7 +57,7 @@ QE `trackItem` (all **[needs live probe]** unless noted):
 | `addVideoEffect(effect)` / `addAudioEffect(effect)` | the doc applies effects via QE with match-name objects; our `apply` uses the same path |
 | `addTransition(transition, …)` | see transition names below |
 | `removeEffects()` | **live-verified 26.2.2**: strips the injected effects and KEEPS the fixed `AE.ADBE Opacity`/`AE.ADBE Motion` components — the only removal path (DOM `components[i].remove` is `undefined`, Remove Transitions); implemented as Remove Effects |
-| `remove()`, `rippleDelete()` | `rippleDelete()` = remove and close the gap — candidate base for a "Close Gaps" command |
+| `remove()`, `rippleDelete()` | `rippleDelete()` = remove and close the gap — candidate base for a gap-closing command |
 | `roll(newTime)`, `slide(offset)`, `slip(offset)` | trim edits [needs live probe] |
 | `setSpeed(speed, …)`, `setReverse(reverse)` | speed control [needs live probe] |
 | `setName(name)` | [needs live probe] |
@@ -70,7 +70,7 @@ QE `trackItem` (all **[needs live probe]** unless noted):
 `setTimeVarying(bool)`, `setInterpolationTypeAtKey(time, type, updateUI)`.
 Interpolation type codes: **0 = Linear, 4 = Hold, 5 = Bezier**.
 
-**More 26.2.2 probe facts (2026-11-09, Close Gaps / Remove Effects sessions):**
+**More 26.2.2 probe facts (2026-11-09, Remove Effects session; the gap-closing probe session is retired with its command):**
 
 * `seq.selection` READ throws `TypeError: undefined is not an object` —
   selection is written via `setSelection`/`setSelected` (Remove Transitions) but read back
@@ -228,7 +228,7 @@ throttling flags, request deleted before execution.
   "active"). Gotchas: `qe.project.numSequences` over-reports and
   `getSequenceAt()` can throw "Unknown error exception" on some indices —
   guard each index. If confirmed on 26.2.2, commands could stop switching
-  `proj.activeSequence` back and forth (HANDOFF-COMMANDS.md, open items).
+  `proj.activeSequence` back and forth.
 * **QE track items ≠ DOM clip list — the index mechanics**: QE items include
   GAPS (and transitions): 3 clips + 1 gap = 5 QE items, so
   `qeTrack.getItemAt(domClipIndex)` misaddresses once anything precedes the

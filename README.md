@@ -25,7 +25,7 @@ The list is never hardcoded. It is read from the installed Premiere through QE D
 | Search | Commands |
 |---|---|
 | ![Search results for “blur”](docs/img/search-blur.png) | ![Command mode](docs/img/command-mode.png) |
-| Literal + word initials (`ws` → Warp Stabilizer) | Smart Bins, Smart Nest, Close Gaps and more |
+| Literal + word initials (`ws` → Warp Stabilizer) | Smart Bins, Smart Nest, Unnest and more |
 
 | Layout correction | Favorites |
 |---|---|
@@ -95,7 +95,6 @@ Success closes the window. Failure leaves it open. There are no status plates an
 | **Smart Nest** | Nest each selected clip into its own sequence |
 | **Unnest** | Dissolve selected nests back onto the timeline |
 | **Remove Transitions** | Remove transitions touching the selection |
-| **Close Gaps** | Close gaps between clips on selected tracks |
 | **Remove Effects** | Strip injected effects; Opacity/Motion survive |
 
 Details: [docs/COMMANDS.md](docs/COMMANDS.md). User commands: drop a `.jsx` into `%APPDATA%\EffectsFinder\commands\`.

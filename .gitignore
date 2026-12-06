@@ -6,7 +6,6 @@ com.effectsfinder/hotkey/
 
 # Agent scratch (premiereproject/, promo/ and the installer scripts
 # pulled out of git were moved here too — 2026-11-18)
-.video_agent/
 .zcode/
 .zwork/
 

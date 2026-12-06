@@ -19,8 +19,20 @@
  *  - setInPoint(-1, 4)/setOutPoint(-1, 4) reset (mock: inSec/outSec null);
  *  - trackItem.remove(false, false) deletes without ripple;
  *  - reference equality of trackItems is unreliable — the command matches
- *    clips by name+span signatures.
+ *    clips by name+span signatures;
+ *  - getLinkedItems() is array-like; items carry mediaType and
+ *    parentTrackIndex (the Smart Nest grouping recipe) — instance grouping
+ *    and the counterpart half resolve through it;
+ *  - an A/V footage item places its audio half LINKED to its video half
+ *    (the brought-half cleanup follows that link); a same-name same-span
+ *    clip that is not linked to a placement — the original audio left on
+ *    its track after its video was nested away (live report 2026-12-07) —
+ *    is never touched: the output base is the lowest track run free in the
+ *    instance's span, and the counterpart scan requires a link back.
  * Run: node tools/test-unnest.js
+ * (2026-12-06 audit fixes pinned here: collateral-track pre-flight, reset
+ * after every placement, selection-driven primary track, link-based
+ * instance grouping, error counts in the report)
  * Exit code: 0 — all tests passed, 1 — there are failures.
  */
 
@@ -139,6 +151,14 @@ function MockSequence(name, nV, nA) {
       }
     }
   };
+  /* QE addTracks (live-probed) INSERTS AT INDEX 0 — the mock mirrors that,
+     so the scratch-index math runs against shifted indices */
+  s.addTracks = function (nv, na) {
+    for (var v = 0; v < (Number(nv) || 0); v++) s.videoTracks.unshift(MockTrack());
+    for (var a = 0; a < (Number(na) || 0); a++) s.audioTracks.unshift(MockTrack());
+  };
+  s.removeAudioTrack = function (idx) { s.audioTracks.splice(idx, 1); };
+  s.removeVideoTrack = function (idx) { s.videoTracks.splice(idx, 1); };
   for (var v2 = 0; v2 < nV; v2++) s.videoTracks.push(MockTrack());
   for (var a2 = 0; a2 < nA; a2++) s.audioTracks.push(MockTrack());
   return s;
@@ -190,16 +210,21 @@ function makeOverwriteClip(seq) {
       return true;
     }
     /* footage: video-only places nothing on audio (probed); 'av' also places
-       an audio half on aIdx; 'audio' places on aIdx only */
+       an audio half on aIdx, LINKED to the video half (probed: the pair is
+       placed together as one A/V unit); 'audio' places on aIdx only */
+    var placedV = null;
     if (pi.kind !== 'audio') {
       var vTr2 = seq.videoTracks[vIdx];
       if (!vTr2) return false;
-      placeWithOverwrite(vTr2, MockClip(vTr2, pi.name, 'Video', sT, eT, inT, outT, pi));
+      placedV = MockClip(vTr2, pi.name, 'Video', sT, eT, inT, outT, pi);
+      placeWithOverwrite(vTr2, placedV);
     }
     if (pi.kind === 'av' || pi.kind === 'audio') {
       var aTr2 = seq.audioTracks[aIdx];
       if (!aTr2) return false;
-      placeWithOverwrite(aTr2, MockClip(aTr2, pi.name, 'Audio', sT, eT, inT, outT, pi));
+      var ac = MockClip(aTr2, pi.name, 'Audio', sT, eT, inT, outT, pi);
+      if (placedV) { placedV._linked.push(ac); ac._linked.push(placedV); }
+      placeWithOverwrite(aTr2, ac);
     }
     return true;
   };
@@ -242,15 +267,34 @@ function select(seq, type, idx, name) {
   return { clip: c, trackIndex: idx, trackType: type === 'audio' ? 'audio' : 'video', _track: ti };
 }
 
-function runOn(seq, sel, sequences) {
+/* the QE view of the parent sequence: addTracks/removeXXXTrack are the QE
+   calls the scratch-track recipe uses; the active-sequence name check reads
+   q.name */
+function makeQeMock(seq) {
+  return {
+    project: {
+      getActiveSequence: function () {
+        return {
+          name: seq.name,
+          addTracks: function (nv, na) { seq.addTracks(nv, na); },
+          removeAudioTrack: function (idx) { seq.removeAudioTrack(idx); },
+          removeVideoTrack: function (idx) { seq.removeVideoTrack(idx); }
+        };
+      }
+    }
+  };
+}
+
+function runOn(seq, sel, sequences, qeOverride) {
   var app = {
     project: {
       name: 'Test Project',
       activeSequence: seq,
       sequences: mkCollection(sequences || [])
-    }
+    },
+    enableQE: function () {}
   };
-  return runUnnest(app, undefined, function () { return sel; });
+  return runUnnest(app, qeOverride || makeQeMock(seq), function () { return sel; });
 }
 
 function clipsOf(seq, type, idx) {
@@ -520,8 +564,9 @@ console.log('Unnest command tests (mock mirrors the probed 26.2.2 facts)');
   eq(clipsOf(seq, 'audio', 0).join(';'), '', 'T18 stray audio swept off');
 })();
 
-/* T19: nest WITH real audio content + audio half missing -> honest skip
-   (the audio cannot be placed without its target base) */
+/* T19: nest WITH real audio content + audio half missing — the audio lands
+   on the lowest track free in the range (the 2026-12-07 rule: A/V content
+   always comes out, onto free tracks, nothing overwritten) */
 (function () {
   var nestPi = MockProjectItem('avnest', { isSequence: true, nodeId: '000a00k' });
   var nest = MockSequence('avnest', 1, 1);
@@ -538,9 +583,9 @@ console.log('Unnest command tests (mock mirrors the probed 26.2.2 facts)');
   vTr3.clips.push(MockClip(vTr3, 'avnest', 'Video', ticksOfSec(10), ticksOfSec(14), 0, ticksOfSec(4), nestPi));
   var sel = [select(seq, 'video', 0, 'avnest')];
   var r = runOn(seq, sel, [nest]);
-  eq(r.ok, false, 'T19 ok=false (audio content, no audio half)');
-  ok(r.message.indexOf('no audio half') >= 0, 'T19 message mentions the missing audio half', r.message);
-  eq(clipsOf(seq, 'video', 0).join(';'), 'avnest[10..14]', 'T19 instance kept');
+  eq(r.ok, true, 'T19 ok (audio content, no audio half — free-track base)', r.message);
+  eq(clipsOf(seq, 'video', 0).join(';'), 'avnest[10..14]', 'T19 video constituent replaced the instance');
+  eq(clipsOf(seq, 'audio', 0).join(';'), 'avnest[10..14]', 'T19 audio content landed on the free a0');
 })();
 
 /* T15: nest sequence stays in the project (native unnest parity) */
@@ -553,6 +598,258 @@ console.log('Unnest command tests (mock mirrors the probed 26.2.2 facts)');
   var r = runOn(seq, sel, [nd.nest]);
   eq(r.counts && r.counts.nests, 1, 'T16 linked halves deduped into one instance');
   eq(r.counts && r.counts.placed, 2, 'T16 placed=2 (not 4)');
+})();
+
+/* T20: a busy audio track under a video-only instance no longer refuses —
+   the auto target moves to the lowest track free in the range; the music
+   stays untouched */
+(function () {
+  var nestPi = MockProjectItem('intro.mov', { isSequence: true, nodeId: '000a00p' });
+  var nest = MockSequence('intro.mov', 1, 1);
+  nest.projectItem = nestPi;
+  nestPi.nest = nest;
+  var piM = MockProjectItem('intro.mov', { defOutSec: 4 });
+  nest.videoTracks[0].clips.push(MockClip(nest.videoTracks[0], 'intro.mov', 'Video', 0, ticksOfSec(4), 0, ticksOfSec(4), piM));
+  nestPi.nestDurTicks = ticksOfSec(4);
+  var seq = MockSequence('Temp 1', 3, 3);
+  seq.overwriteClip = makeOverwriteClip(seq);
+  var vTr = seq.videoTracks[0];
+  vTr.clips.push(MockClip(vTr, 'intro.mov', 'Video', ticksOfSec(10), ticksOfSec(14), 0, ticksOfSec(4), nestPi));
+  seq.audioTracks[0].clips.push(MockClip(seq.audioTracks[0], 'music', 'Audio', ticksOfSec(8), ticksOfSec(16), 0, ticksOfSec(8), MockProjectItem('music')));
+  var sel = [select(seq, 'video', 0, 'intro.mov')];
+  var r = runOn(seq, sel, [nest]);
+  eq(r.ok, true, 'T20 ok (busy a0 skipped for a free track)', r.message);
+  eq(clipsOf(seq, 'video', 0).join(';'), 'intro.mov[10..14]', 'T20 constituent replaced the instance');
+  eq(clipsOf(seq, 'audio', 0).join(';'), 'music[8..16]', 'T20 music untouched');
+  eq(clipsOf(seq, 'audio', 1).join(';'), '', 'T20 the free track stays clean');
+})();
+
+/* T21: a locked audio track is skipped by the free search too */
+(function () {
+  var nestPi = MockProjectItem('intro.mov', { isSequence: true, nodeId: '000a00q' });
+  var nest = MockSequence('intro.mov', 1, 1);
+  nest.projectItem = nestPi;
+  nestPi.nest = nest;
+  var piM = MockProjectItem('intro.mov', { defOutSec: 4 });
+  nest.videoTracks[0].clips.push(MockClip(nest.videoTracks[0], 'intro.mov', 'Video', 0, ticksOfSec(4), 0, ticksOfSec(4), piM));
+  nestPi.nestDurTicks = ticksOfSec(4);
+  var seq = MockSequence('Temp 1', 3, 3);
+  seq.overwriteClip = makeOverwriteClip(seq);
+  var vTr2 = seq.videoTracks[0];
+  vTr2.clips.push(MockClip(vTr2, 'intro.mov', 'Video', ticksOfSec(10), ticksOfSec(14), 0, ticksOfSec(4), nestPi));
+  seq.audioTracks[0]._locked = true;
+  var sel = [select(seq, 'video', 0, 'intro.mov')];
+  var r = runOn(seq, sel, [nest]);
+  eq(r.ok, true, 'T21 ok (locked a0 skipped, a1 used)', r.message);
+  eq(clipsOf(seq, 'audio', 0).join(';'), '', 'T21 the locked track stays empty');
+  eq(clipsOf(seq, 'video', 0).join(';'), 'intro.mov[10..14]', 'T21 constituent replaced the instance');
+})();
+
+/* T22: linked A/V constituents share one projectItem — in/out reset after
+   EVERY placement (the first-reset-only scheme left the second placement's
+   marks on the source) */
+(function () {
+  var nestPi = MockProjectItem('avnest', { isSequence: true, nodeId: '000a00r' });
+  var nest = MockSequence('avnest', 1, 1);
+  nest.projectItem = nestPi;
+  nestPi.nest = nest;
+  var piAV = MockProjectItem('av1', { kind: 'av', defOutSec: 4 });
+  nest.videoTracks[0].clips.push(MockClip(nest.videoTracks[0], 'av1', 'Video', 0, ticksOfSec(4), 0, ticksOfSec(4), piAV));
+  nest.audioTracks[0].clips.push(MockClip(nest.audioTracks[0], 'av1', 'Audio', 0, ticksOfSec(4), 0, ticksOfSec(4), piAV));
+  nestPi.nestDurTicks = ticksOfSec(4);
+  var seq = MockSequence('Temp 1', 3, 3);
+  seq.overwriteClip = makeOverwriteClip(seq);
+  seq.overwriteClip(nestPi, 10, 0, 0);
+  var sel = [select(seq, 'video', 0, 'avnest'), select(seq, 'audio', 0, 'avnest')];
+  var r = runOn(seq, sel, [nest]);
+  eq(r.ok, true, 'T22 ok', r.message);
+  eq(r.counts && r.counts.placed, 2, 'T22 both constituents placed');
+  eq(clipsOf(seq, 'video', 0).join(';'), 'av1[10..14]', 'T22 video constituent in place');
+  eq(clipsOf(seq, 'audio', 0).join(';'), 'av1[10..14]', 'T22 audio constituent in place');
+  eq(piAV.inSec, null, 'T22 in/out reset after the LAST placement of the shared pi (not only the first)');
+  eq(piAV.outSec, null, 'T22 out cleared too');
+})();
+
+/* T23: two same-span instances of one nest on different tracks, both
+   selected → both unnested (the old nodeId|start|end key merged them into
+   one and silently dropped the second) */
+(function () {
+  var nestPi = MockProjectItem('N', { isSequence: true, nodeId: '000a00s' });
+  var nest = MockSequence('N', 1, 1);
+  nest.projectItem = nestPi;
+  nestPi.nest = nest;
+  var piA = MockProjectItem('A', { defOutSec: 3605 });
+  var piB = MockProjectItem('B', { defOutSec: 3605 });
+  nest.videoTracks[0].clips.push(MockClip(nest.videoTracks[0], 'A', 'Video', 0, ticksOfSec(5), ticksOfSec(3600), ticksOfSec(3605), piA));
+  nest.videoTracks[0].clips.push(MockClip(nest.videoTracks[0], 'B', 'Video', ticksOfSec(5), ticksOfSec(10), ticksOfSec(3600), ticksOfSec(3605), piB));
+  nestPi.nestDurTicks = ticksOfSec(10);
+  var seq = MockSequence('Temp 1', 3, 3);
+  seq.overwriteClip = makeOverwriteClip(seq);
+  seq.overwriteClip(nestPi, 10, 0, 0); /* instance 1: v0 + a0 */
+  seq.overwriteClip(nestPi, 10, 1, 1); /* instance 2: v1 + a1, same span */
+  var sel = [select(seq, 'video', 0, 'N'), select(seq, 'video', 1, 'N')];
+  var r = runOn(seq, sel, [nest]);
+  eq(r.ok, true, 'T23 ok', r.message);
+  eq(r.counts && r.counts.nests, 2, 'T23 both same-span instances unnest');
+  eq(clipsOf(seq, 'video', 0).join(';'), 'A[10..15];B[15..20]', 'T23 v0 dissolved');
+  eq(clipsOf(seq, 'video', 1).join(';'), 'A[10..15];B[15..20]', 'T23 v1 dissolved');
+  eq(clipsOf(seq, 'audio', 0).join(';'), '', 'T23 a0 clean');
+  eq(clipsOf(seq, 'audio', 1).join(';'), '', 'T23 a1 clean');
+})();
+
+/* T24: one instance fails, another succeeds — ok stays true (semantics
+   kept by user decision) and the report carries the error count */
+(function () {
+  var nd = makeStandardNest('Nested 01', '000a00t');
+  var seq = makeParentWithInstance(nd, 10);
+  seq.overwriteClip(nd.nestPi, 30, 0, 0);
+  nd.pi1.failNext = true;
+  var sel = [select(seq, 'video', 0, 'Nested 01')];
+  var second = null;
+  for (var i = 0; i < seq.videoTracks[0].clips.length; i++) {
+    var c = seq.videoTracks[0].clips[i];
+    if (c.name === 'Nested 01' && Number(c.start.ticks) === ticksOfSec(30)) second = c;
+  }
+  second._selected = true;
+  sel.push({ clip: second, trackIndex: 0, trackType: 'video' });
+  var r = runOn(seq, sel, [nd.nest]);
+  eq(r.ok, true, 'T24 ok stays true on partial errors (semantics kept)', r.message);
+  eq(r.counts && r.counts.errors, 2, 'T24 the failed item and the rollback are two errors', r.message);
+  ok(r.message.indexOf('2 error(s)') !== -1, 'T24 message carries the error count', r.message);
+  eq(r.counts && r.counts.nests, 1, 'T24 one nest succeeded');
+  eq(clipsOf(seq, 'video', 0).join(';'), 'Nested 01[10..20]', 'T24 failed instance kept');
+  eq(clipsOf(seq, 'video', 1).join(';'), '1[30..35];2[35..40]', 'T24 second dissolved onto v1');
+})();
+
+/* T25: THE LIVE-REPORTED BUG (2026-12-07) — a linked A/V clip's video was
+   nested away, the audio stayed unlinked on its track (same name, same
+   span). Unnesting the video-only nest returned the video but the old
+   name+span sweep KILLED that original audio. Now: video only comes out,
+   the original audio survives untouched */
+(function () {
+  var nestPi = MockProjectItem('intro.mov', { isSequence: true, nodeId: '000a00u' });
+  var nest = MockSequence('intro.mov', 1, 1);
+  nest.projectItem = nestPi;
+  nestPi.nest = nest;
+  var piM = MockProjectItem('intro.mov', { defOutSec: 4 });
+  nest.videoTracks[0].clips.push(MockClip(nest.videoTracks[0], 'intro.mov', 'Video', 0, ticksOfSec(4), 0, ticksOfSec(4), piM));
+  nestPi.nestDurTicks = ticksOfSec(4);
+  var seq = MockSequence('Temp 1', 3, 3);
+  seq.overwriteClip = makeOverwriteClip(seq);
+  var vTr4 = seq.videoTracks[0];
+  vTr4.clips.push(MockClip(vTr4, 'intro.mov', 'Video', ticksOfSec(10), ticksOfSec(14), 0, ticksOfSec(4), nestPi));
+  /* the original audio: same name, same span, unlinked — nothing of ours */
+  var originalAudio = MockClip(seq.audioTracks[0], 'intro.mov', 'Audio', ticksOfSec(10), ticksOfSec(14), 0, ticksOfSec(4), MockProjectItem('intro.mov', { kind: 'audio', defOutSec: 4 }));
+  seq.audioTracks[0].clips.push(originalAudio);
+  var sel = [select(seq, 'video', 0, 'intro.mov')];
+  var r = runOn(seq, sel, [nest]);
+  eq(r.ok, true, 'T25 ok (the live-reported scenario)', r.message);
+  eq(clipsOf(seq, 'video', 0).join(';'), 'intro.mov[10..14]', 'T25 video came out');
+  eq(clipsOf(seq, 'audio', 0).join(';'), 'intro.mov[10..14]', 'T25 the original audio SURVIVED on its track');
+  ok(seq.audioTracks[0].clips[0] === originalAudio, 'T25 it is the same clip object — not swept and re-made');
+  eq(clipsOf(seq, 'audio', 1).join(';'), '', 'T25 no junk on the free track');
+})();
+
+/* T26: every audio track busy in the range and the instance has no audio
+   half — a track is ADDED for the auto half and removed again (it carried
+   nothing of ours); the music and the track count are untouched */
+(function () {
+  var nestPi = MockProjectItem('intro.mov', { isSequence: true, nodeId: '000a00v' });
+  var nest = MockSequence('intro.mov', 1, 1);
+  nest.projectItem = nestPi;
+  nestPi.nest = nest;
+  var piM = MockProjectItem('intro.mov', { defOutSec: 4 });
+  nest.videoTracks[0].clips.push(MockClip(nest.videoTracks[0], 'intro.mov', 'Video', 0, ticksOfSec(4), 0, ticksOfSec(4), piM));
+  nestPi.nestDurTicks = ticksOfSec(4);
+  var seq = MockSequence('Temp 1', 3, 1);
+  seq.overwriteClip = makeOverwriteClip(seq);
+  var vTr5 = seq.videoTracks[0];
+  vTr5.clips.push(MockClip(vTr5, 'intro.mov', 'Video', ticksOfSec(10), ticksOfSec(14), 0, ticksOfSec(4), nestPi));
+  seq.audioTracks[0].clips.push(MockClip(seq.audioTracks[0], 'music', 'Audio', ticksOfSec(8), ticksOfSec(16), 0, ticksOfSec(8), MockProjectItem('music')));
+  var sel = [select(seq, 'video', 0, 'intro.mov')];
+  var r = runOn(seq, sel, [nest]);
+  eq(r.ok, true, 'T26 ok (a track was added for the auto half)', r.message);
+  eq(clipsOf(seq, 'video', 0).join(';'), 'intro.mov[10..14]', 'T26 video came out');
+  eq(seq.audioTracks.numTracks, 1, 'T26 the added track was removed again', String(seq.audioTracks.numTracks));
+  eq(clipsOf(seq, 'audio', 0).join(';'), 'music[8..16]', 'T26 music untouched');
+})();
+
+/* T26b: when even the add fails (QE unavailable), the instance is refused
+   honestly and nothing is touched */
+(function () {
+  var nestPi = MockProjectItem('intro.mov', { isSequence: true, nodeId: '000a00x' });
+  var nest = MockSequence('intro.mov', 1, 1);
+  nest.projectItem = nestPi;
+  nestPi.nest = nest;
+  var piM = MockProjectItem('intro.mov', { defOutSec: 4 });
+  nest.videoTracks[0].clips.push(MockClip(nest.videoTracks[0], 'intro.mov', 'Video', 0, ticksOfSec(4), 0, ticksOfSec(4), piM));
+  nestPi.nestDurTicks = ticksOfSec(4);
+  var seq = MockSequence('Temp 1', 3, 1);
+  seq.overwriteClip = makeOverwriteClip(seq);
+  var vTr5b = seq.videoTracks[0];
+  vTr5b.clips.push(MockClip(vTr5b, 'intro.mov', 'Video', ticksOfSec(10), ticksOfSec(14), 0, ticksOfSec(4), nestPi));
+  seq.audioTracks[0].clips.push(MockClip(seq.audioTracks[0], 'music', 'Audio', ticksOfSec(8), ticksOfSec(16), 0, ticksOfSec(8), MockProjectItem('music')));
+  var beforeV = clipsOf(seq, 'video', 0).join(';');
+  var beforeA = clipsOf(seq, 'audio', 0).join(';');
+  var sel = [select(seq, 'video', 0, 'intro.mov')];
+  var r = runOn(seq, sel, [nest], { project: { getActiveSequence: function () { return null; } } });
+  eq(r.ok, false, 'T26b ok=false (the add itself failed)');
+  ok(r.message.indexOf('cannot add') !== -1, 'T26b message names the reason', r.message);
+  eq(clipsOf(seq, 'video', 0).join(';'), beforeV, 'T26b instance kept');
+  eq(clipsOf(seq, 'audio', 0).join(';'), beforeA, 'T26b music untouched');
+  eq(seq.audioTracks.numTracks, 1, 'T26b no track leaked', String(seq.audioTracks.numTracks));
+})();
+
+/* T27: an A/V constituent (sound inside a video-only nest) brings its audio
+   — it lands on the free track and is removed by the link-follow; the
+   original audio on the busy track survives */
+(function () {
+  var nestPi = MockProjectItem('intro.mov', { isSequence: true, nodeId: '000a00w' });
+  var nest = MockSequence('intro.mov', 1, 1);
+  nest.projectItem = nestPi;
+  nestPi.nest = nest;
+  var piM = MockProjectItem('intro.mov', { kind: 'av', defOutSec: 4 });
+  nest.videoTracks[0].clips.push(MockClip(nest.videoTracks[0], 'intro.mov', 'Video', 0, ticksOfSec(4), 0, ticksOfSec(4), piM));
+  nestPi.nestDurTicks = ticksOfSec(4);
+  var seq = MockSequence('Temp 1', 3, 3);
+  seq.overwriteClip = makeOverwriteClip(seq);
+  var vTr6 = seq.videoTracks[0];
+  vTr6.clips.push(MockClip(vTr6, 'intro.mov', 'Video', ticksOfSec(10), ticksOfSec(14), 0, ticksOfSec(4), nestPi));
+  var originalAudio2 = MockClip(seq.audioTracks[0], 'intro.mov', 'Audio', ticksOfSec(10), ticksOfSec(14), 0, ticksOfSec(4), MockProjectItem('intro.mov', { kind: 'audio', defOutSec: 4 }));
+  seq.audioTracks[0].clips.push(originalAudio2);
+  var sel = [select(seq, 'video', 0, 'intro.mov')];
+  var r = runOn(seq, sel, [nest]);
+  eq(r.ok, true, 'T27 ok (av constituent, busy a0)', r.message);
+  eq(clipsOf(seq, 'video', 0).join(';'), 'intro.mov[10..14]', 'T27 video came out');
+  eq(clipsOf(seq, 'audio', 0).join(';'), 'intro.mov[10..14]', 'T27 the original audio survived');
+  ok(seq.audioTracks[0].clips[0] === originalAudio2, 'T27 the original audio object intact');
+  eq(clipsOf(seq, 'audio', 1).join(';'), '', 'T27 the brought audio was cleaned off the free track');
+})();
+
+/* T30: A/V nest content + no free audio track — the added track STAYS and
+   carries the output (user rule: add a track and put it there) */
+(function () {
+  var nestPi = MockProjectItem('avnest', { isSequence: true, nodeId: '000a00y' });
+  var nest = MockSequence('avnest', 1, 1);
+  nest.projectItem = nestPi;
+  nestPi.nest = nest;
+  var piV30 = MockProjectItem('avnest', { kind: 'video', defOutSec: 4 });
+  nest.videoTracks[0].clips.push(MockClip(nest.videoTracks[0], 'avnest', 'Video', 0, ticksOfSec(4), 0, ticksOfSec(4), piV30));
+  var piA30 = MockProjectItem('avnest', { kind: 'audio', defOutSec: 4 });
+  nest.audioTracks[0].clips.push(MockClip(nest.audioTracks[0], 'avnest', 'Audio', 0, ticksOfSec(4), 0, ticksOfSec(4), piA30));
+  nestPi.nestDurTicks = ticksOfSec(4);
+  var seq = MockSequence('Temp 1', 3, 1);
+  seq.overwriteClip = makeOverwriteClip(seq);
+  var vTr7 = seq.videoTracks[0];
+  vTr7.clips.push(MockClip(vTr7, 'avnest', 'Video', ticksOfSec(10), ticksOfSec(14), 0, ticksOfSec(4), nestPi));
+  seq.audioTracks[0].clips.push(MockClip(seq.audioTracks[0], 'music', 'Audio', ticksOfSec(8), ticksOfSec(16), 0, ticksOfSec(8), MockProjectItem('music')));
+  var sel = [select(seq, 'video', 0, 'avnest')];
+  var r = runOn(seq, sel, [nest]);
+  eq(r.ok, true, 'T30 ok (the output track was added and kept)', r.message);
+  eq(clipsOf(seq, 'video', 0).join(';'), 'avnest[10..14]', 'T30 video constituent replaced the instance');
+  eq(seq.audioTracks.numTracks, 2, 'T30 the added audio track stays', String(seq.audioTracks.numTracks));
+  eq(clipsOf(seq, 'audio', 0).join(';'), 'avnest[10..14]', 'T30 the output sits on the added track (index 0 — addTracks inserts there)');
+  eq(clipsOf(seq, 'audio', 1).join(';'), 'music[8..16]', 'T30 music untouched on its shifted track');
 })();
 
 console.log('');

@@ -47,6 +47,16 @@
  * 26.2.2); each nest keeps one empty track of the other media type
  * (Premiere minimum); a scratch track added for a fully busy range is
  * removed again — the undo stack therefore contains its add/remove pair.
+ *
+ * Guards added after the 2026-11-12 command audit: before the placement
+ * the stripped nest must hold exactly the group's own copies (a keep-match
+ * miss used to gut the nest silently and overwrite the source with it);
+ * the nest keep-match works in a half-frame window with a name check (the
+ * old 1000-tick window could doom a sub-frame-snapped copy); a scratch
+ * track that cannot be added-and-removed cleanly aborts the run (it would
+ * shift every later plan's track indices — addTracks inserts at index 0);
+ * an unset sequence in/out is detected by the probed -400000 s sentinel,
+ * so a genuine in-point of exactly 0 survives the restore.
  */
 
 var SN_BIN_NAME = 'Smart Nest';
@@ -79,6 +89,7 @@ if (!snSeq) {
 }
 var snSeqName = String(snSeq.name);
 var SN_START_TOL = EF_frameSeconds(snSeq) / 2; /* seconds; placed-item match tolerance */
+var SN_KEPT_TOL = SN_START_TOL * SN_TPS; /* ticks; the same half-frame window for the nest keep-match */
 
 var snSel = [];
 try {
@@ -311,15 +322,22 @@ function snStripNest(nest, vKeep, aKeep, plan) {
         if (!item) continue;
         var keep = false;
         if (t === lists[g].keep) {
-          /* the group's own copy: range-relative start 0 and the member's
-             span; guards against slivers left by in/out rounding */
+          /* the group's own copy: the member's name, its range-relative
+             start and its span. The window is the half-frame SN_KEPT_TOL —
+             a fresh subsequence can snap sub-frame in-points past the old
+             1000-tick (sub-microsecond) window, which silently doomed a
+             member's copy. A wider window cannot cross-match: clips on one
+             track are disjoint, and the member's name must match too. */
           var st = snTicks(item.start);
           var en = snTicks(item.end);
+          var iname = '';
+          try { iname = String(item.name); } catch (eIN) { iname = ''; }
           if (!isNaN(st) && !isNaN(en)) {
             for (var m = 0; m < plan.members.length; m++) {
               var mm = plan.members[m];
               if (mm.type !== lists[g].type || mm.track !== t) continue;
-              if (Math.abs(st - (mm.s - plan.sT)) < 1000 && Math.abs(en - st - (mm.e - mm.s)) < 1000) { keep = true; break; }
+              if (iname !== mm.name) continue;
+              if (Math.abs(st - (mm.s - plan.sT)) < SN_KEPT_TOL && Math.abs(en - st - (mm.e - mm.s)) < SN_KEPT_TOL) { keep = true; break; }
             }
           }
         }
@@ -333,8 +351,13 @@ function snStripNest(nest, vKeep, aKeep, plan) {
 }
 
 /* Drop the empty tracks of the nest via QE. QE only sees a sequence while
-   it is proj.activeSequence; the assignment is verified both ways. At least
-   one audio and one video track always survive (Premiere minimum). */
+   it is proj.activeSequence (probed), hence the activeSequence round-trip
+   per group — restructure this only after qe.project.getSequenceAt proves
+   non-active sequences are QE-addressable together with
+   removeEmpty*Tracks (open probe). Returns false when the surgery did not
+   run — the caller records it (a silent skip left nests with their spare
+   tracks and no trace). At least one audio and one video track always
+   survive (Premiere minimum). */
 function snStripEmptyTracks(nest) {
   var preName = '';
   try { preName = String(nest.name); } catch (ePN) { return false; }
@@ -412,12 +435,55 @@ function snUniqueName(base) {
   return base + ' ' + k;
 }
 
+/* total clip count over all of the nest's tracks */
+function snNestClipCount(nest) {
+  var total = 0;
+  var lists = [{ l: nest.videoTracks }, { l: nest.audioTracks }];
+  for (var g = 0; g < lists.length; g++) {
+    var nT = 0;
+    try { nT = Number(lists[g].l.numTracks); } catch (eT) { continue; }
+    for (var t = 0; t < nT; t++) {
+      var n = 0;
+      try { n = Number(lists[g].l[t].clips.numItems); } catch (eC) { continue; }
+      total += n;
+    }
+  }
+  return total;
+}
+
+/* how many copies snStripNest is supposed to keep: one per selected half
+   whose media type has a keep track (the nest mirrors the source track
+   order before the surgery, so each member's copy sits on its own track) */
+function snExpectedKept(plan) {
+  var cnt = 0;
+  for (var m = 0; m < plan.members.length; m++) {
+    var hasKeep = plan.members[m].type === 'video' ? plan.vTrack >= 0 : plan.aTrack >= 0;
+    if (hasKeep) cnt++;
+  }
+  return cnt;
+}
+
 /* ---------- save the sequence in/out (unset = sentinel) ---------- */
 
 var snIn0 = null;
 var snOut0 = null;
-try { var tIn = snTicks(snSeq.getInPointAsTime()); if (!isNaN(tIn) && tIn > 0) snIn0 = tIn; } catch (eI0) { snIn0 = null; }
-try { var tOut = snTicks(snSeq.getOutPointAsTime()); if (!isNaN(tOut) && tOut > 0) snOut0 = tOut; } catch (eO0) { snOut0 = null; }
+/* unset is the probed -400000 s sentinel, detected via .seconds (exact in
+   float); `tIn > 0` treated a genuine in-point of exactly 0 as unset and
+   cleared it on restore */
+try {
+  var tInTime = snSeq.getInPointAsTime();
+  var tInS = NaN, tIn = NaN;
+  try { tInS = Number(tInTime.seconds); } catch (eI0s) { tInS = NaN; }
+  tIn = snTicks(tInTime);
+  if (!isNaN(tInS) && tInS !== SN_UNSET && !isNaN(tIn)) snIn0 = tIn;
+} catch (eI0) { snIn0 = null; }
+try {
+  var tOutTime = snSeq.getOutPointAsTime();
+  var tOutS = NaN, tOut = NaN;
+  try { tOutS = Number(tOutTime.seconds); } catch (eO0s) { tOutS = NaN; }
+  tOut = snTicks(tOutTime);
+  if (!isNaN(tOutS) && tOutS !== SN_UNSET && !isNaN(tOut)) snOut0 = tOut;
+} catch (eO0) { snOut0 = null; }
 
 function snRestoreInOut() {
   try { snSeq.setInPoint(snIn0 === null ? SN_UNSET : snIn0 / SN_TPS); } catch (eRI) { snErr('in/out restore: ' + eRI); }
@@ -488,6 +554,28 @@ function snAddScratchTrack(type) {
   }
   if (found < 0 || ambiguous) {
     snErr('addTracks: cannot identify the added ' + type + ' track');
+    /* probed: addTracks INSERTS AT INDEX 0 — try to take the just-added
+       track back out before giving up (it must be empty and absent from
+       the pre-add signatures). When that is not certain the run aborts:
+       the surviving extra track shifts every later plan's indices. */
+    var recovered = false;
+    try {
+      var sig0 = snTrackSignature(type, 0);
+      var n0 = 0;
+      try { n0 = Number(tracks[0].clips.numItems); } catch (eN0) { n0 = -1; }
+      if (!snHasOwn(before, sig0) && n0 === 0) {
+        app.enableQE();
+        var q2 = qe.project.getActiveSequence();
+        if (q2 && String(q2.name) === snSeqName) {
+          if (type === 'audio') q2.removeAudioTrack(0); else q2.removeVideoTrack(0);
+          recovered = Number(tracks.numTracks) === nT0;
+        }
+      }
+    } catch (eRC) { recovered = false; }
+    if (!recovered) {
+      snErr('addTracks: the added ' + type + ' track could not be removed — aborting');
+      snAbort = true;
+    }
     return -1;
   }
   return found;
@@ -495,36 +583,51 @@ function snAddScratchTrack(type) {
 
 /* Remove an empty scratch track. Refuses when the track is not empty
    (removeAudioTrack/removeVideoTrack delete its clips with it) and when it
-   is the last track of its kind. */
+   is the last track of its kind. Returns false on any failure — the
+   caller must then stop the run: the surviving extra track shifts every
+   later plan's track indices (addTracks inserts at index 0). */
 function snRemoveScratchTrack(type, idx) {
-  if (idx < 0) return;
+  if (idx < 0) return true;
+  var removed = false;
   try {
     var tracks = type === 'video' ? snSeq.videoTracks : snSeq.audioTracks;
     var nT = 0;
-    try { nT = Number(tracks.numTracks); } catch (eC) { return; }
-    if (idx >= nT) return;
+    try { nT = Number(tracks.numTracks); } catch (eC) { return false; }
+    if (idx >= nT) return false;
     var clips = tracks[idx].clips;
     if (Number(clips.numItems) > 0) {
       snErr('scratch ' + type + ' track ' + idx + ' is not empty — left in place');
-      return;
+      return false;
     }
     if (nT <= 1) {
       snErr('scratch ' + type + ' track ' + idx + ' not removed: last track of its kind');
-      return;
+      return false;
     }
     app.enableQE();
     var q = qe.project.getActiveSequence();
     if (!q || String(q.name) !== snSeqName) {
       snErr('scratch track not removed: "' + snSeqName + '" is not the active sequence');
-      return;
+      return false;
     }
     if (type === 'audio') q.removeAudioTrack(idx); else q.removeVideoTrack(idx);
     if (Number(tracks.numTracks) !== nT - 1) {
       snErr('scratch ' + type + ' track ' + idx + ' was not removed');
+      return false;
     }
+    removed = true;
   } catch (eRS) {
     snErr('scratch track removal: ' + (eRS.message || eRS));
+    removed = false;
   }
+  return removed;
+}
+
+/* remove both of a group's scratch tracks; a failure poisons the track
+   indices of every later plan, so it stops the run */
+function snCleanupScratches(scratchA, scratchV) {
+  var okA = snRemoveScratchTrack('audio', scratchA);
+  var okV = snRemoveScratchTrack('video', scratchV);
+  if (!okA || !okV) snAbort = true;
 }
 
 /* ---------- main loop ---------- */
@@ -565,11 +668,11 @@ for (var pi2 = 0; pi2 < snPlans.length && !snAbort; pi2++) {
 
     var nest = null;
     try { nest = snSeq.createSubsequence(true); } catch (eCS) { nest = null; snErr(plan.name + ': createSubsequence: ' + eCS); }
-    if (!nest) { snRestoreInOut(); snRemoveScratchTrack('audio', scratchA); snRemoveScratchTrack('video', scratchV); snErr(plan.name + ': the nest was not created'); continue; }
+    if (!nest) { snRestoreInOut(); snCleanupScratches(scratchA, scratchV); snErr(plan.name + ': the nest was not created'); continue; }
 
     var preName = '';
     try { preName = String(nest.name); } catch (ePN2) { preName = ''; }
-    if (!preName) { snRestoreInOut(); snRemoveScratchTrack('audio', scratchA); snRemoveScratchTrack('video', scratchV); snErr(plan.name + ': the nest has no readable name'); continue; }
+    if (!preName) { snRestoreInOut(); snCleanupScratches(scratchA, scratchV); snErr(plan.name + ': the nest has no readable name'); continue; }
 
     /* rename before the placement: the placed instance keeps the nest's
        name at placement time (a later sequence rename does not propagate
@@ -585,11 +688,28 @@ for (var pi2 = 0; pi2 < snPlans.length && !snAbort; pi2++) {
     try { var rbName = String(nest.name); if (rbName) matchName = rbName; } catch (eRB) { /* keep the previous name */ }
 
     snStripNest(nest, plan.vTrack, plan.aTrack, plan);
-    try { snStripEmptyTracks(nest); } catch (eSL) { snRestoreInOut(); snRemoveScratchTrack('audio', scratchA); snRemoveScratchTrack('video', scratchV); snAbort = true; break; }
+    var stripped = false;
+    try { stripped = snStripEmptyTracks(nest); } catch (eSL) { snRestoreInOut(); snCleanupScratches(scratchA, scratchV); snAbort = true; break; }
+    if (!stripped) {
+      snErr(plan.name + ': empty-track surgery did not run — the nest keeps its spare tracks');
+    }
+
+    /* the nest must hold exactly the group's own copies before the
+       placement: a keep-match miss used to doom a member's copy silently,
+       and overwriting the source with a gutted nest would report the data
+       loss as success */
+    var keptN = snNestClipCount(nest);
+    var wantN = snExpectedKept(plan);
+    if (keptN !== wantN) {
+      snRestoreInOut();
+      snCleanupScratches(scratchA, scratchV);
+      snErr(plan.name + ': the nest kept ' + keptN + ' of ' + wantN + ' clip(s) — placement refused');
+      continue;
+    }
 
     var placed = null;
     try { placed = snSeq.overwriteClip(nest.projectItem, plan.sT / SN_TPS, vIdx, aIdx); } catch (eOV) { placed = null; snErr(plan.name + ': overwriteClip: ' + eOV); }
-    if (placed === null || placed === false) { snRestoreInOut(); snRemoveScratchTrack('audio', scratchA); snRemoveScratchTrack('video', scratchV); snErr(plan.name + ': the nest was not placed on the timeline'); continue; }
+    if (placed === null || placed === false) { snRestoreInOut(); snCleanupScratches(scratchA, scratchV); snErr(plan.name + ': the nest was not placed on the timeline'); continue; }
 
     /* verify the group's own targets really received the nest */
     var verified = false;
@@ -611,15 +731,13 @@ for (var pi2 = 0; pi2 < snPlans.length && !snAbort; pi2++) {
     snCleanupAuto(matchName, plan.sT / SN_TPS, vIdx, aIdx, plan.vTrack >= 0, plan.aTrack >= 0);
 
     /* the scratch tracks are empty again after the auto-item cleanup */
-    snRemoveScratchTrack('audio', scratchA);
-    snRemoveScratchTrack('video', scratchV);
+    snCleanupScratches(scratchA, scratchV);
 
     try { nest.projectItem.moveBin(snBin); } catch (eMB) { snErr(matchName + ': moveBin: ' + (eMB.message || eMB)); }
     snMade.push(matchName);
   } catch (eGroup) {
     snRestoreInOut();
-    snRemoveScratchTrack('audio', scratchA);
-    snRemoveScratchTrack('video', scratchV);
+    snCleanupScratches(scratchA, scratchV);
     snErr(plan.name + ': ' + (eGroup.message || eGroup));
   }
 }

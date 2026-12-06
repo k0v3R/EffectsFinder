@@ -4,6 +4,29 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Dates a
 
 ## [Unreleased]
 
+### Added
+
+- `tools/check-es3.js`: static ES3/BOM check over `commands/*.jsx` (parse as a function body + ES5+ pattern greps); runs first in `tools/run-all.js`.
+- `tools/test-remove-transitions.js`: the missing Remove Transitions mock suite (span verification, the `(false,false)` fallback, locked tracks) — every command now has one.
+
+### Removed
+
+- Close Gaps command (and its mock suite) — removed from the repo, the installed extension, and the user folder. The external commands-pack exe still embeds it until its next rebuild.
+
+### Changed
+
+- Smart Bins: default nested-sequence names now also match the documented de/fr/es localizations; unverifiable strings (ja, the localized MGT inbox name) stay out deliberately. The dead `'pop'` SFX entry removed (shadowed by the music step).
+- Unnest: instances are grouped by `getLinkedItems` membership (the old `nodeId|start|end` key merged same-span instances on different tracks and silently dropped one); the primary half's track is the selection's track; the counterpart half resolves through `parentTrackIndex`; the nest Sequence resolves through a one-time `nodeId` map. The report carries `counts.errors`; `ok` stays `true` on partial success (user decision).
+
+### Fixed
+
+- Unnest (live-reported 2026-12-07): unnesting a video-only nest no longer deletes the original audio that stayed on its track after the video was nested away. Unnesting never overwrites anything foreign: when the instance has no half of a kind, the output lands on the lowest tracks free in the instance's range (locked skipped); nothing free — a track is added (it stays when it carries real output, and is removed again when it only hosted the auto half); only a failed add refuses the instance. The audio an A/V constituent brings is removed by following its link to the placed clip, and the counterpart scan requires a link back, so a same-name survivor is never taken for the instance's half.
+- Remove Effects: `app.enableQE()` now runs before the QE availability check — a QE-cold session no longer fails with a false "QE DOM is unavailable".
+- Remove Effects: per-track counters no longer count a QE-less track's whole clip list as skipped; selected-clip counting happens before the QE lookups; a locked-only selection is reported as locked.
+- Unnest: the collateral track of the 4-arg `overwriteClip` is pre-flighted (lock + foreign overlap) — a video-only instance can no longer clobber a foreign clip on track 0; in/out reset after every placement of a shared projectItem; a partial-placement rollback also sweeps the auto-placed audio collateral.
+- Smart Nest: the stripped nest must hold exactly the group's own copies before `overwriteClip` (a keep-match miss used to overwrite the source with a gutted nest); a scratch track that cannot be removed aborts the run (it would shift every later plan's track indices); the `addTracks` identification failure takes the added track back out; unset sequence in/out is detected by the `-400000` s sentinel — a genuine in-point of exactly 0 survives; the nest keep-match works in a half-frame window with a name check; a skipped QE empty-track surgery is a counted error, not silence.
+- Remove Transitions: clip spans are verified against a pre-removal snapshot — a rippled `(false,false)` fallback fails the run honestly; selection on locked tracks is reported.
+
 ## [0.8.8] — 2026-12-05
 
 Applied to `AppVersion`, manifest versions and `?v=088`, `ppro.jsx`, `panel.html`, `build-zxp.ps1`.

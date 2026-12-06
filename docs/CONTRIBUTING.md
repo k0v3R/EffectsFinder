@@ -60,16 +60,17 @@ node tools\test-strings.js
 node tools\test-smart-bins.js
 node tools\test-auto-bins.js
 node tools\test-smart-nest.js
-node tools\test-close-gaps.js
+node tools\test-remove-transitions.js
 node tools\test-remove-effects.js
 node tools\test-unnest.js
+node tools\check-es3.js               # static ES3 / BOM check of commands/*.jsx
 node tools\test-mcp-server.js
 node tools\test-ppro-listkind.js
 node tools\test-ppro-apply.js
 node tools\test-ppro-prefs.js
 ```
 
-`tools/test-lib.js` is the shared harness, not a suite. `node --check` every changed `.js`. For `ppro.jsx` and `commands/*.jsx`, copy to a temporary `.js` and check that; it still will not catch ES3 reserved words.
+`tools/test-lib.js` is the shared harness, not a suite. `node --check` every changed `.js`. For `commands/*.jsx`, `tools/check-es3.js` covers the wrapped parse and the common ES3 violations; for `ppro.jsx`, copy to a temporary `.js` and check that — it still will not catch ES3 reserved words.
 
 UI without Premiere: `node tools/mock-host.js --data <dir> [--scale 1.25]`.
 

@@ -94,11 +94,13 @@ Probed recipe (26.2.2) — these facts contradict the docs and intuition:
 - Foreign clips inside the range are removed with `trackItem.remove(false, false)` — non-ripple. A bare `remove()` throws.
 - Empty tracks are dropped via QE `removeEmptyAudioTracks` / `removeEmptyVideoTracks`; one audio and one video track always survive.
 - QE sees a sequence only while it is `proj.activeSequence` (fresh subsequences are invisible to `qe.project.getSequenceAt/ItemAt`). `proj.activeSequence` is writable both ways.
-- `overwriteClip(projectItem, time, vTrack, aTrack)` — 4-arg form. `-1` silently fails. Placing a sequence auto-places one item of the other media type; the command aims it at a track empty in the clip's range and deletes it right after (name + start match). When every track of the other type is busy, a scratch track is added: QE `addTracks(videoCount, audioCount)` **inserts at index 0** — identify the new track by diffing per-track clip signatures, never by position. Scratch is removed only when empty.
+- `overwriteClip(projectItem, time, vTrack, aTrack)` — 4-arg form. `-1` silently fails. Placing a sequence auto-places one item of the other media type; the command aims it at a track empty in the clip's range and deletes it right after (name + start match). When every track of the other type is busy, a scratch track is added: QE `addTracks(videoCount, audioCount)` **inserts at index 0** — identify the new track by diffing per-track clip signatures, never by position. Scratch is removed only when empty; a scratch that cannot be removed **aborts the run** (the surviving extra track shifts every later plan's indices). An addTracks identification failure tries to take the just-added track back out (index 0, empty, absent from the pre-add signatures); when that is not certain, the run aborts too.
 - Rename **before** `overwriteClip`. Renaming a sequence that already has placed instances spawns same-named copies.
-- `nest.name = x` syncs with `projectItem.name`. `moveBin(bin)` moves sequence items. `setSelection([trackItem…])` works. `ti.getLinkedItems()` returns counterparts or `null`. `openSequence(sequenceID)` works; `openSequence(nodeId)` returns false. `ProjectItem.setName` does not exist.
+- `nest.name = x` syncs with `projectItem.name`. `moveBin(bin)` moves sequence items. `setSelection([trackItem…])` works. `ti.getLinkedItems()` returns counterparts or `null`; linked items carry `mediaType` and `parentTrackIndex`. `openSequence(sequenceID)` works; `openSequence(nodeId)` returns false. `ProjectItem.setName` does not exist.
 
 Half-selection (video-only or audio-only of a linked pair): the auto-item cleanup scans **only the one explicit track** the auto item was aimed at. The unselected half lives on a different track and can never match.
+
+Guard rails added after the 2026-11-12 audit: the stripped nest must hold **exactly** the group's own copies before the placement (a keep-match miss used to gut the nest silently and overwrite the source with it — now the count gate refuses the group). The keep-match works in a half-frame tick window with a name check (the old 1000-tick window could doom a sub-frame-snapped copy). An unset sequence in/out is detected by the `-400000` s sentinel via `.seconds`, so a genuine in-point of exactly 0 survives the restore. If the QE empty-track surgery did not run, the error is counted (the placement proceeds — spare empty tracks are cosmetic).
 
 Smart Bins treats the `Smart Nest` bin as an inbox, so each run starts from a clean inbox.
 
@@ -110,17 +112,20 @@ Inverse of Smart Nest: for each selected nested-sequence clip, the nest's own cl
 
 Probed recipe:
 
-- A nest instance declares itself only via `projectItem.isSequence()` (a function). `projectItem.type` is 1 for sequences too. `getSequence()` does not exist in CEP. Resolve the nest Sequence by matching `projectItem.nodeId` against `app.project.sequences[i].projectItem.nodeId`.
+- A nest instance declares itself only via `projectItem.isSequence()` (a function). `projectItem.type` is 1 for sequences too. `getSequence()` does not exist in CEP. Resolve the nest Sequence through a one-time `nodeId` → Sequence map over `app.project.sequences` (a per-instance scan cost O(#sequences), and Smart Nest creates one sequence per clip).
 - Instance inPoint/outPoint are nest-relative ticks. Mapping: `target = instStart + (srcStart − instIn)`; nest video `i` → parent `vIdx+i`; nest audio `j` → parent `aIdx+j`.
 - Nest duration is the max clip end over its tracks. `seq.end.ticks` reads as NaN on 26.2.2.
 - Writing inPoint/outPoint on a nest instance **refits content into the unchanged span** (a silent speed change). `duration != out−in` is the retime/reverse discriminator; such instances are skipped.
-- Rebuild: `projectItem.setInPoint(sec, 4)` + `setOutPoint(sec, 4)`, then `seq.overwriteClip(pi, targetSec, vTrack, aTrack)`. `setInPoint(-1, 4)` resets. `projectItem.inPoint`/`outPoint` are not readable on 26.2.2.
+- Rebuild: `projectItem.setInPoint(sec, 4)` + `setOutPoint(sec, 4)`, then `seq.overwriteClip(pi, targetSec, vTrack, aTrack)`. `setInPoint(-1, 4)` resets — **after every placement of a pi** (linked A/V constituents share one pi; a first-reset-only scheme leaves the second placement's marks on it). `projectItem.inPoint`/`outPoint` are not readable on 26.2.2.
 - `overwriteClip` of a sequence always auto-places an audio half; it is linked and removed together with the video half.
+- USER RULE (2026-12-07, live-reported): unnesting never overwrites or deletes anything foreign. A video-only nest returns video only and leaves the original audio — which stayed on its track after the half was nested away, carrying the same name+span — untouched. An A/V nest returns both halves onto tracks free in the range. When the instance has no own half of a kind, the output base is the **lowest run of tracks free in the instance's span** (locked skipped); **nothing free is not a refusal — a track is added** for the output (QE `addTracks`, the Smart Nest scratch recipe: inserts at index 0, identified by signature diff). An added track **stays** when it carries real output and is removed again when it only hosted the auto half or brought junk. The instance is refused only when the add itself fails. There is no fallback to track 0 anymore.
+- An A/V constituent brings its own sound with itself: the brought half is the **linked counterpart of the placed clip** — the cleanup follows the link from our placed clips; a counterpart that is itself one of the intentional placements survives. The old name+span audio sweep killed the same-name original audio (the live report behind the rule above).
 - A UI-nest (right-click > Nest) of video-only content has **no linked audio half** while the nest still keeps an empty audio track. Empty nest tracks are skipped before the track-base checks.
+- The primary half's track is the **selection's** trackIndex; the counterpart half resolves through `getLinkedItems()` (linked items carry `mediaType` + `parentTrackIndex`; a UI-nest video-only instance may even throw — the name+span scan stays as the fallback but requires a **link back** to the instance, so a same-name survivor is never taken for the half). Instances are grouped by link membership, not by a `nodeId|start|end` key: the key collapsed two same-span instances of one nest on different tracks into one.
 - Trimmed (edge-dragged) instances are supported; constituents clamp into the window at the projectItem level.
 - ES3: plan keys are `sIn`/`sOut` — `in`/`out` are reserved words.
 
-Guard rails: nothing foreign may overlap the target ranges on the target tracks. Partial placement rolls back the placed clips and keeps the nest. Instance halves are removed by name+span signature (reference equality of trackItems is unreliable). A same-named twin on another track is never touched.
+Guard rails: nothing foreign may overlap the target ranges on the target tracks **or on the collateral tracks**. Partial placement rolls back the placed clips (and the auto-placed audio collateral) and keeps the nest. Instance halves are removed by name+span signature (reference equality of trackItems is unreliable). A same-named twin on another track is never touched. The report carries the error count (`counts.errors`); `ok:true` on partial success stays a user decision.
 
 Tests: `tools/test-unnest.js`.
 
@@ -139,22 +144,9 @@ Probed recipe:
 
 Every `remove()` is its own undo step (no `beginTransaction` on 26.2.2).
 
-**No mock suite yet.** Live-verified twice. See open items.
+Span verification (added after the 2026-11-12 audit): before the walk every affected track's clip spans are snapshotted; after it they are re-read — any drift (a ripple from the unprobed `(false, false)` fallback, or a span adjustment) fails the run honestly (`ok:false`). Selection on locked tracks is counted best-effort and reported (`isSelected()` on a locked track is not live-verified yet).
 
-## Close Gaps (`commands/Close Gaps.jsx`)
-
-On every unlocked track that has at least one selected clip, every gap **between** clips is closed. The first clip anchors the walk (a head gap stays). Each selected track closes independently. Linked tracks are untouched unless they have their own selection. Overlaps are left as is and reported.
-
-Probed recipe:
-
-- `trackItem.move(Time)` on 26.2.2 is a **relative shift** (`start += arg`, `end += arg`). The command passes the negative gap delta and verifies the resulting span by re-reading `track.clips[i]`. The move does not ripple.
-- `getLinkedItems()` returns `null` for clips without counterparts.
-- `seq.selection` READ throws. Selection is `clip.isSelected()`.
-- No QE DOM and no `createNewSequence` involved.
-
-Transitions at moved boundaries are not adjusted. One undo step per moved clip.
-
-Tests: `tools/test-close-gaps.js`.
+Tests: `tools/test-remove-transitions.js`.
 
 ## Remove Effects (`commands/Remove Effects.jsx`)
 
@@ -190,12 +182,12 @@ After changing a command's first `//` description line: rebuild the installer ma
 node tools\test-smart-bins.js
 node tools\test-auto-bins.js
 node tools\test-smart-nest.js
-node tools\test-close-gaps.js
+node tools\test-remove-transitions.js
 node tools\test-remove-effects.js
 node tools\test-unnest.js
 ```
 
-Counts print at the end of each run (`npm test` / `node tools\run-all.js`).
+Counts print at the end of each run (`npm test` / `node tools\run-all.js`; run-all also runs `tools/check-es3.js` — the static ES3/BOM check over `commands/*.jsx`).
 
 Deployment targets:
 
@@ -209,9 +201,6 @@ Never copy a `.jsx` into the tree wholesale — diff it first.
 
 ## Open items
 
-- `tools/test-remove-transitions.js` does not exist. The command is live-verified twice; every other command has a mock suite.
-- Remove Effects audio side: unverified live (no audio clip in the probe project).
-- Unnest: live e2e with a real A/V nest, including independently trimmed halves, is pending. Also worth probing: whether the auto audio half appears when the nest already has real audio content.
-- `qe.project.getSequenceAt(i)` on 26.2.2 (hetpatel-11 report): if open non-active sequences are addressable, future commands can stop switching `proj.activeSequence`. Probe must cover `numSequences` over-reporting, "Unknown error exception" on some indices, and never-opened sequences staying invisible.
-- Backlog, each needs a live probe before implementation: Slip/Slide trims (QE `roll`/`slide`/`slip`, `[needs live probe]`), Speed/Reverse (API-locked in leancoderkavy's ledger; conflicts with IsaiahDupree's claims — expect a refusal path).
+- Backlog, each needs a live probe before implementation: Slip/Slide trims (QE `roll`/`slide`/`slip`, `[needs live probe]`), Speed/Reverse (API-locked in leancoderkavy's ledger; conflicts with IsaiahDupree's claims — expect a refusal path). Auto/Smart Bins: O(n²) `ensureChild` scans (no name→bin memoization) and `ok:true` after a split-bin partial failure — diagnosis recorded in the 2026-12-06 audit pass; both need a live probe before a fix.
 - Older live-confirmations from 2026-11-06 (mixed-folder mirror in the window UI, SFX for short audio) were superseded by later redesigns; do not reopen them as tickets.
+

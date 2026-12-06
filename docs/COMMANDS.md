@@ -21,7 +21,6 @@ Typing filters commands. `all` shows the full list (any case, any layout). Doubl
 | **Smart Nest** | Wraps each selected timeline clip into its own nested sequence named after the clip; created nests go into a `Smart Nest` bin at the project root. |
 | **Unnest** | Inverse of Smart Nest: dissolves selected nests in place — nest clips land on the parent timeline, the instance is removed, the nest stays in the project. |
 | **Remove Transitions** | Removes video and audio transitions that touch selected clips (start, joints, end of the selection). Clips do not move. |
-| **Close Gaps** | Closes gaps between clips on each selected track: clips after a gap slide left to butt against the previous clip. |
 | **Remove Effects** | Strips all injected effects from selected clips (video and audio). Fixed Opacity/Motion components survive. |
 
 ## Smart Bins
@@ -76,16 +75,6 @@ Removes transitions that touch the selection: on each track that has at least on
 - Removal is non-ripple — clips stay where they are.
 - No selection → the window stays open (honest refusal).
 - Each removed transition is one `Ctrl+Z` step.
-
-## Close Gaps
-
-Closes gaps between clips: on each unlocked track (video and audio) that has at least one selected clip, all clips after the first gap slide left to butt together.
-
-- The first clip is the anchor: a gap before it (the head of the track) stays.
-- Each selected track closes independently: linked tracks without their own selection are untouched.
-- Overlaps are skipped.
-- Transitions at moved boundaries are not moved — run Remove Transitions first if they get in the way.
-- One closed gap is one `Ctrl+Z` step. No selection → the window stays open.
 
 ## Remove Effects
 

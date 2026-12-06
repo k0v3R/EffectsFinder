@@ -11,6 +11,9 @@
  *  - the QE clip index equals the DOM track.clips index; the command
  *    cross-checks clip names;
  *  - selection comes from per-clip isSelected() (seq.selection READ throws);
+ *  - app.enableQE() runs before any qe availability check (the QE-cold
+ *    session fix); a locked track's selection is counted and reported,
+ *    never processed;
  *  - track.isLocked is a method.
  * Run: node tools/test-remove-effects.js
  * Exit code: 0 — all tests passed, 1 — there are failures.
@@ -146,7 +149,13 @@ function makeQe(seq, opts) {
 }
 
 function makeApp(seq, qe) {
-  return { project: { activeSequence: seq }, enableQE: function () {} };
+  var calls = { enableQe: 0 };
+  var appMock = {
+    project: { activeSequence: seq },
+    enableQE: function () { calls.enableQe++; }
+  };
+  appMock._calls = calls;
+  return appMock;
 }
 
 function runCommand(appMock, qeMock) {
@@ -165,8 +174,15 @@ r = runCommand(makeApp(null, makeQe(null)), makeQe(null));
 ok(r.ok === false && r.message.indexOf('no active sequence') !== -1, 'no active sequence → honest failure');
 
 var bareSeq = new MockSeq([new MockTrack([], {})], [new MockTrack([], {})]);
-r = runCommand(makeApp(bareSeq), undefined);
+var appNoQe = makeApp(bareSeq);
+r = runCommand(appNoQe, undefined);
 ok(r.ok === false && r.message.indexOf('QE DOM is unavailable') !== -1, 'no qe global → honest failure', JSON.stringify(r));
+ok(appNoQe._calls.enableQe === 1, 'enableQE() runs even when the qe global never appears (the QE-cold order fix)', String(appNoQe._calls.enableQe));
+
+var appThrows = makeApp(bareSeq);
+appThrows.enableQE = function () { throw new Error('enableQE boom'); };
+r = runCommand(appThrows, undefined);
+ok(r.ok === false && r.message.indexOf('QE DOM is unavailable') !== -1, 'a throwing enableQE degrades to the honest failure');
 
 var qeNull = { project: { getActiveSequence: function () { return null; } } };
 r = runCommand(makeApp(bareSeq, qeNull), qeNull);
@@ -275,13 +291,39 @@ ok(dupA.removeCalls === 0 && dupA.components.numItems === 2, 'the earlier twin i
 /* ---------- scoping and failures ---------- */
 
 console.log('scoping and failures:');
-/* locked track → skipped */
+/* selection only on a locked track → honest refusal, nothing touched */
 var lockedClip = new MockClip('locked', ['AE.ADBE Opacity', 'AE.ADBE Motion', 'AE.ADBE Tint'], { selected: true });
 var lockedTrack = new MockTrack([lockedClip], { locked: true });
 var seq6 = new MockSeq([lockedTrack], [new MockTrack([], {})]);
 r = runCommand(makeApp(seq6, makeQe(seq6)), makeQe(seq6));
-ok(r.ok === false && r.message.indexOf('no clips selected') !== -1, 'a locked track does not count as a selection', JSON.stringify(r));
+ok(r.ok === false && r.message.indexOf('locked track(s)') !== -1, 'a locked-only selection reports the lock, not "no clips selected"', JSON.stringify(r));
 ok(lockedClip.removeCalls === 0, 'locked track untouched');
+
+/* mixed: selection on an unlocked and on a locked track → the unlocked one
+   is processed, the locked one is counted and reported as not touched */
+var mixL = new MockClip('mixL', ['AE.ADBE Opacity', 'AE.ADBE Motion', 'AE.ADBE Tint'], { startSec: 500, selected: true });
+var mixOk = new MockClip('mixOk', ['AE.ADBE Opacity', 'AE.ADBE Motion', 'AE.ADBE Tint'], { startSec: 510, selected: true });
+var seq6b = new MockSeq([new MockTrack([mixL], { locked: true }), new MockTrack([mixOk], {})], [new MockTrack([], {})]);
+r = runCommand(makeApp(seq6b, makeQe(seq6b)), makeQe(seq6b));
+ok(r.ok === true && mixOk.removeCalls === 1 && mixOk.components.numItems === 2, 'the unlocked half of a mixed selection is processed', r.message);
+ok(r.message.indexOf('1 selected on locked track(s) not touched.') !== -1, 'the locked half is counted in the report', r.message);
+ok(mixL.removeCalls === 0 && mixL.components.numItems === 3, 'the locked clip is untouched');
+
+/* every selected clip on a track whose QE track is missing → the honest
+   counters: counted as selected, skipped as no-API (not "no clips selected") */
+var noQeClip = new MockClip('noqe', ['AE.ADBE Opacity', 'AE.ADBE Motion', 'AE.ADBE Tint'], { selected: true });
+var seqNoQe = new MockSeq([new MockTrack([noQeClip], {})], [new MockTrack([], {})]);
+var qeNoTrack = makeQe(seqNoQe);
+qeNoTrack.project.getActiveSequence = function () {
+  return {
+    getVideoTrackAt: function () { return null; },
+    getAudioTrackAt: function () { return null; }
+  };
+};
+r = runCommand(makeApp(seqNoQe, qeNoTrack), qeNoTrack);
+ok(r.ok === false && r.message.indexOf('no clips selected') === -1, 'a QE-less track with selection no longer lies about the selection', JSON.stringify(r));
+ok(r.message.indexOf('no removeEffects API') !== -1, 'the QE-less skip is reported as no-API', r.message);
+ok(noQeClip.removeCalls === 0, 'the QE-less clip is not touched');
 
 /* QE/DOM name mismatch → the clip is skipped */
 var mismatch = new MockClip('real', ['AE.ADBE Opacity', 'AE.ADBE Motion', 'AE.ADBE Tint'], { selected: true, qeName: 'other' });

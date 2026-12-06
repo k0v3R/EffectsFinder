@@ -30,6 +30,29 @@
  *  - placing a sequence via overwriteClip ALWAYS auto-places an audio half
  *    (even for an empty-audio nest); it is linked (getLinkedItems) and is
  *    removed together with the video instance;
+ *  - USER RULE (2026-12-07, live-reported): unnesting never overwrites or
+ *    deletes anything foreign — a video-only nest returns video only and
+ *    leaves the original audio (which stayed on its track after the half
+ *    was nested away) untouched, wherever it sits; an A/V nest returns both
+ *    halves onto tracks free in the range. When the instance has no own
+ *    half of a kind, the output base is the lowest run of tracks free in
+ *    the instance's span (locked tracks skipped); NOTHING FREE IS NOT A
+ *    REFUSAL — a track is added for the output (QE addTracks, the Smart
+ *    Nest scratch recipe: inserts at index 0, identified by signature
+ *    diff). An added track STAYS when it carries real output, and is
+ *    removed again when it only hosted the auto half or brought junk. The
+ *    instance is refused only when the add itself fails. The old fallback
+ *    to track 0 is gone;
+ *  - an A/V constituent brings its own sound with itself: the brought half
+ *    is the LINKED counterpart of the placed clip, so the cleanup follows
+ *    the link from our placed clips (a counterpart that is itself one of
+ *    the intentional placements survives). The old name+span sweep killed
+ *    the same-name same-span original audio that stayed behind — the live
+ *    report behind the rule above;
+ *  - the linked counterpart half resolves through getLinkedItems: items
+ *    carry mediaType and parentTrackIndex (the Smart Nest grouping recipe);
+ *    a UI-nest video-only instance has no half and getLinkedItems may even
+ *    throw — the name+span scan stays as the fallback;
  *  - a UI-nest (right-click > Nest) of video-only content is different: the
  *    instance has NO linked audio half (getLinkedItems may even throw) while
  *    the nest still keeps an empty audio track (the Premiere minimum) —
@@ -38,7 +61,9 @@
  *  - when the nest carries no audio content, an A/V constituent (a .mov
  *    with sound) may bring audio the nest never had via overwriteClip —
  *    swept off the audio track it was aimed at (name+span match);
- *  - setInPoint(-1, 4) / setOutPoint(-1, 4) reset the projectItem in/out;
+ *  - setInPoint(-1, 4) / setOutPoint(-1, 4) reset the projectItem in/out —
+ *    reset after EVERY placement: linked A/V constituents share one pi, a
+ *    first-reset-only scheme leaves the second placement's marks on it;
  *  - projectItem.inPoint/.outPoint are NOT readable on 26.2.2 (only
  *    writable), so the original values cannot be restored — the reset is
  *    the (-1, 4) clear;
@@ -145,6 +170,15 @@ function unLocked(type, idx) {
   try { return unTrackList(type)[idx].isLocked() === true; } catch (e) { return false; }
 }
 
+/* clear the projectItem in/out — after EVERY placement of it (linked A/V
+   constituents share one pi: a first-reset-only scheme leaves the second
+   placement's marks on the source) and best-effort on the failure paths
+   (setInPoint ran before the failed overwrite). setInPoint(-1, 4) is the
+   probed reset. */
+function unResetPi(pi2) {
+  try { pi2.setInPoint(-1, 4); pi2.setOutPoint(-1, 4); } catch (eRS) { /* best-effort */ }
+}
+
 /* first track index holding a clip with this name+span on the given type */
 function unFindTrackIdx(type, instName, sT, eT) {
   var nT = unTrackCount(type);
@@ -153,6 +187,205 @@ function unFindTrackIdx(type, instName, sT, eT) {
     for (var i = 0; i < n; i++) {
       var c = unClipAt(type, t, i);
       if (unIsOurs(c, instName, sT, eT)) return t;
+    }
+  }
+  return -1;
+}
+
+/* lowest base index such that every base+offset (offsets = the nest's track
+   indices that will place something, or [0] for the auto half) exists, is
+   unlocked, and has no clip overlapping the range; -1 = none. Used when the
+   instance has no own half of the kind: the output must land on tracks
+   nothing of ours occupies, so a foreign clip is never overwritten (the
+   2026-12-07 rule: unnesting a video-only nest must leave the original
+   audio untouched wherever it sits). An unreadable clip counts as busy. */
+function unFreeBase(kind, offsets, sT, eT) {
+  var nT = unTrackCount(kind);
+  var maxOff = 0;
+  for (var o = 0; o < offsets.length; o++) {
+    if (offsets[o] > maxOff) maxOff = offsets[o];
+  }
+  for (var base = 0; base + maxOff < nT; base++) {
+    var fits = true;
+    for (var j = 0; j < offsets.length && fits; j++) {
+      var idx = base + offsets[j];
+      if (unLocked(kind, idx)) { fits = false; break; }
+      var n = unClipCount(kind, idx);
+      for (var c = 0; c < n; c++) {
+        var cc = unClipAt(kind, idx, c);
+        if (!cc) continue;
+        var cs = unTicks(cc.start), ce = unTicks(cc.end);
+        if (isNaN(cs) || isNaN(ce)) { fits = false; break; }
+        if (cs < eT && ce > sT) { fits = false; break; }
+      }
+    }
+    if (fits) return base;
+  }
+  return -1;
+}
+
+/* per-track clip signature (the Smart Nest recipe): the only safe way to
+   spot the track QE addTracks just added — it INSERTS AT INDEX 0, shifting
+   every existing track, so the new track is found by diffing signatures,
+   never by position */
+function unHasOwn(obj, key) {
+  try { return Object.prototype.hasOwnProperty.call(obj, key); } catch (eH) { return false; }
+}
+
+function unTrackSignature(kind, idx) {
+  var tracks = unTrackList(kind);
+  var parts = [];
+  try {
+    var clips = tracks[idx].clips;
+    var n = Number(clips.numItems);
+    for (var c = 0; c < n; c++) {
+      var cl = clips[c];
+      parts.push(unName(cl) + '|' + unTicks(cl.start) + '|' + unTicks(cl.end));
+    }
+  } catch (eS) {
+    parts.push('UNREADABLE');
+  }
+  return parts.join(';');
+}
+
+/* add a fresh track of the given kind for the output; returns its index in
+   the post-insertion track list, or -1. No free track is not a refusal —
+   the track is added (user rule 2026-12-07); -1 means the add itself
+   failed (QE unavailable, the count did not grow, the new track could not
+   be identified — the just-added track is taken back out at index 0 when
+   that is certain, it is empty and absent from the pre-add signatures). */
+function unAddScratchTrack(kind) {
+  var tracks = unTrackList(kind);
+  var nT0 = 0;
+  try { nT0 = Number(tracks.numTracks); } catch (eC) { return -1; }
+  var before = {};
+  for (var t0 = 0; t0 < nT0; t0++) before[unTrackSignature(kind, t0)] = true;
+  try {
+    app.enableQE();
+    if (typeof qe === 'undefined') return -1;
+    var q = qe.project.getActiveSequence();
+    if (!q || String(q.name) !== unSeqName) return -1;
+    q.addTracks(kind === 'video' ? 1 : 0, kind === 'audio' ? 1 : 0);
+  } catch (eAT) { return -1; }
+  var nT1 = 0;
+  try { nT1 = Number(tracks.numTracks); } catch (eC2) { return -1; }
+  if (nT1 !== nT0 + 1) return -1;
+  var found = -1;
+  var ambiguous = false;
+  for (var t1 = 0; t1 < nT1; t1++) {
+    var sig = unTrackSignature(kind, t1);
+    if (!unHasOwn(before, sig)) {
+      if (found >= 0) ambiguous = true;
+      found = t1;
+    }
+  }
+  if (found < 0 || ambiguous) {
+    try {
+      var sig0 = unTrackSignature(kind, 0);
+      var n0 = -1;
+      try { n0 = Number(tracks[0].clips.numItems); } catch (eN0) { n0 = -1; }
+      if (!unHasOwn(before, sig0) && n0 === 0) {
+        app.enableQE();
+        if (typeof qe !== 'undefined') {
+          var q2 = qe.project.getActiveSequence();
+          if (q2 && String(q2.name) === unSeqName) {
+            if (kind === 'audio') q2.removeAudioTrack(0); else q2.removeVideoTrack(0);
+          }
+        }
+      }
+    } catch (eRC) { /* best-effort recovery */ }
+    return -1;
+  }
+  return found;
+}
+
+/* remove a freshly added track. It only ever holds what this instance
+   placed (it did not exist before), so emptiness is not required — a
+   leftover brought half goes with the track. False = the removal failed
+   (the caller reports; the count stays +1, later instances self-heal their
+   indices through the name+span fallbacks). */
+function unRemoveScratchTrack(kind, idx) {
+  if (idx < 0) return true;
+  try {
+    var tracks = unTrackList(kind);
+    var nT = 0;
+    try { nT = Number(tracks.numTracks); } catch (eC) { return false; }
+    if (idx >= nT) return false;
+    app.enableQE();
+    if (typeof qe === 'undefined') return false;
+    var q = qe.project.getActiveSequence();
+    if (!q || String(q.name) !== unSeqName) return false;
+    if (kind === 'audio') q.removeAudioTrack(idx); else q.removeVideoTrack(idx);
+    return Number(tracks.numTracks) === nT - 1;
+  } catch (eRS) { return false; }
+}
+
+/* does the ONE given track hold a clip with this name+span */
+function unTrackHasOurs(type, idx, instName, sT, eT) {
+  var n = unClipCount(type, idx);
+  for (var i = 0; i < n; i++) {
+    if (unIsOurs(unClipAt(type, idx, i), instName, sT, eT)) return true;
+  }
+  return false;
+}
+
+/* the linked counterpart half of a nest instance: probed getLinkedItems
+   (array-like; items carry mediaType and parentTrackIndex — the Smart Nest
+   recipe). A UI-nest video-only instance has no half and getLinkedItems may
+   even throw. Returns the counterpart's track index, or -1 when there is
+   none. The name+span scan stays as the fallback for a throwing or silent
+   API; a real links collection without a matching half means there is none. */
+function unCounterpartTrackIdx(inst, otherType, instName, instS, instE) {
+  var links = null;
+  try { links = inst.getLinkedItems(); } catch (eL) { links = null; }
+  if (links && links.length) {
+    var seenHalf = false;
+    var ti = -1;
+    for (var i = 0; i < links.length; i++) {
+      var lc = null;
+      try { lc = links[i]; } catch (eL2) { lc = null; }
+      if (!lc) continue;
+      var lt = 'video';
+      try { lt = String(lc.mediaType) === 'Audio' ? 'audio' : 'video'; } catch (eM) { lt = 'video'; }
+      if (lt !== otherType) continue;
+      if (!unIsOurs(lc, instName, instS, instE)) continue;
+      seenHalf = true;
+      try { ti = Number(lc.parentTrackIndex); } catch (ePT) { ti = -1; }
+      break;
+    }
+    if (seenHalf) {
+      if (ti >= 0 && ti < unTrackCount(otherType)) return ti;
+      return unFindTrackIdx(otherType, instName, instS, instE);
+    }
+    return -1;
+  }
+  /* getLinkedItems threw or came back empty — scan by name+span, but only a
+     clip linked back to the instance qualifies as the half: a same-name
+     same-span survivor (the original audio left on its track after its
+     video was nested away) is not the half and must never be swept as one
+     (live-reported 2026-12-07). Unverifiable (links throw/empty) = not the
+     half; the free-base routing keeps every track safe in that case. */
+  var nT = unTrackCount(otherType);
+  for (var t = 0; t < nT; t++) {
+    var n = unClipCount(otherType, t);
+    for (var c = 0; c < n; c++) {
+      var cand = unClipAt(otherType, t, c);
+      if (!unIsOurs(cand, instName, instS, instE)) continue;
+      var bl = null;
+      try { bl = cand.getLinkedItems(); } catch (eB) { bl = null; }
+      if (!bl || !bl.length) continue;
+      var back = false;
+      for (var b2 = 0; b2 < bl.length; b2++) {
+        var bitem = null;
+        try { bitem = bl[b2]; } catch (eB3) { bitem = null; }
+        if (!bitem) continue;
+        if (unName(bitem) !== instName) continue;
+        var bs = unTicks(bitem.start), be = unTicks(bitem.end);
+        if (isNaN(bs) || isNaN(be)) continue;
+        if (Math.abs(bs - instS) <= unTol && Math.abs(be - instE) <= unTol) { back = true; break; }
+      }
+      if (!back) continue;
+      return t;
     }
   }
   return -1;
@@ -199,6 +432,65 @@ function unMatchesPlaced(excludePlaced, kind, idx, name, cs, ce) {
   return false;
 }
 
+/* does the clip carry exactly this placed signature (name + span) */
+function unMatchesSig(c, sig) {
+  if (!c) return false;
+  if (unName(c) !== sig.nm) return false;
+  var cs = unTicks(c.start), ce = unTicks(c.end);
+  if (isNaN(cs) || isNaN(ce)) return false;
+  return Math.abs(cs - sig.s) <= unTol && Math.abs(ce - sig.e) <= unTol;
+}
+
+/* remove the half an A/V constituent brought with itself: the brought half
+   is the LINKED counterpart of the clip we placed — follow the link from
+   our own placed clips instead of sweeping by name+span. The old sweep
+   killed same-name same-span survivors too: an audio that stayed on its
+   track after its video was nested away carries the very same name+span
+   and is NOT ours to touch (live-reported 2026-12-07). A counterpart that
+   is itself one of the intentional placements (the nest's own content
+   placed beside it) survives. */
+function unRemoveBroughtHalves(placedSigs2) {
+  for (var lf = 0; lf < placedSigs2.length; lf++) {
+    var sig = placedSigs2[lf];
+    var pc = null;
+    var nP = unClipCount(sig.kind, sig.idx);
+    for (var pp = 0; pp < nP; pp++) {
+      var cand = unClipAt(sig.kind, sig.idx, pp);
+      if (unMatchesSig(cand, sig)) { pc = cand; break; }
+    }
+    if (!pc) continue;
+    var links = null;
+    try { links = pc.getLinkedItems(); } catch (eL) { links = null; }
+    if (!links || !links.length) continue;
+    for (var lj = 0; lj < links.length; lj++) {
+      var lm = null;
+      try { lm = links[lj]; } catch (eL2) { lm = null; }
+      if (!lm) continue;
+      var lmt = 'video';
+      try { lmt = String(lm.mediaType) === 'Audio' ? 'audio' : 'video'; } catch (eM) { lmt = 'video'; }
+      var lti = -1;
+      try { lti = Number(lm.parentTrackIndex); } catch (ePT) { lti = -1; }
+      if (isNaN(lti)) lti = -1;
+      var lnm = '';
+      try { lnm = String(lm.name); } catch (eLN) { lnm = ''; }
+      var ls = NaN, le = NaN;
+      try { ls = Number(lm.start.ticks); } catch (eLS) { ls = NaN; }
+      try { le = Number(lm.end.ticks); } catch (eLE) { le = NaN; }
+      var intentional = false;
+      for (var ps = 0; ps < placedSigs2.length; ps++) {
+        var psig = placedSigs2[ps];
+        if (psig.kind !== lmt || psig.nm !== lnm) continue;
+        if (lti >= 0 && psig.idx !== lti) continue;
+        if (!isNaN(ls) && !isNaN(le) && (Math.abs(psig.s - ls) > unTol || Math.abs(psig.e - le) > unTol)) continue;
+        intentional = true;
+        break;
+      }
+      if (intentional) continue;
+      try { lm.remove(false, false); } catch (eRL) { unErrors++; }
+    }
+  }
+}
+
 /* true when a nest-named clip still overlaps the instance span on the
    instance's own tracks (placed clips excluded — see unSweepTrack) */
 function unHalvesLeft(instName, instS, instE, instVIdx, instAIdx, excludePlaced) {
@@ -225,8 +517,14 @@ function unSweepTrackCount(instName, sT, eT, kind, idx, excludePlaced) {
 
 /* ---------- nest resolution ---------- */
 
-function unResolveNest(nodeId) {
-  var nest = null;
+/* one-time nodeId -> Sequence map: the per-instance scan used to cost
+   O(#sequences) per unnest, and Smart Nest creates one sequence per clip,
+   so nests×sequences grows quadratically. No sequence is created or
+   removed during the run, so the map stays valid for the whole pass. */
+var unSeqByNode = null;
+function unSeqMap() {
+  if (unSeqByNode) return unSeqByNode;
+  unSeqByNode = {};
   try {
     var ss = unProj.sequences;
     var nS = 0;
@@ -237,9 +535,16 @@ function unResolveNest(nodeId) {
       if (!s2) continue;
       var nid = '';
       try { nid = String(s2.projectItem.nodeId); } catch (eND) { nid = ''; }
-      if (nid === nodeId) { nest = s2; break; }
+      if (nid !== '') unSeqByNode[nid] = s2;
     }
-  } catch (eSeq) { nest = null; }
+  } catch (eSeq) { unSeqByNode = {}; }
+  return unSeqByNode;
+}
+
+function unResolveNest(nodeId) {
+  if (nodeId === '') return null;
+  var nest = null;
+  try { nest = unSeqMap()[nodeId] || null; } catch (eMap) { nest = null; }
   return nest;
 }
 
@@ -286,27 +591,66 @@ function unUnnestOne(inst, instName, instS, instE, instIn, instOut, instVIdx, in
   var nestDur = unNestMaxEnd(nest);
   if (nestDur <= 0) { unErr('empty nest'); return false; }
 
-  /* build the plan: nest vi -> vIdx+i, nest aj -> aIdx+j */
+  /* which of the nest's tracks carry real content (empty tracks are the
+     Premiere minimum, not content); the offsets drive the free-base search */
+  var videoContentOffsets = [];
+  var audioContentOffsets = [];
+  var nVT = 0;
+  try { nVT = Number(nest.videoTracks.numTracks); } catch (eNV) { nVT = 0; }
+  for (var vt3 = 0; vt3 < nVT; vt3++) {
+    var vn3 = 0;
+    try { vn3 = Number(nest.videoTracks[vt3].clips.numItems); } catch (eNV2) { vn3 = 0; }
+    if (vn3 > 0) videoContentOffsets.push(vt3);
+  }
+  var nAT = 0;
+  try { nAT = Number(nest.audioTracks.numTracks); } catch (eNA) { nAT = 0; }
+  for (var at3 = 0; at3 < nAT; at3++) {
+    var an3 = 0;
+    try { an3 = Number(nest.audioTracks[at3].clips.numItems); } catch (eNA3) { an3 = 0; }
+    if (an3 > 0) audioContentOffsets.push(at3);
+  }
+  var nestVideoContent = videoContentOffsets.length > 0;
+  var nestAudioContent = audioContentOffsets.length > 0;
+
+  /* own half tracks when they exist; otherwise the output (and the auto
+     half a constituent may bring) must land on tracks free in the range —
+     nothing foreign is ever overwritten, and a same-name survivor (the
+     original audio that stayed behind) is never aimed at. Nothing free is
+     NOT a refusal: a track is added (user rule 2026-12-07) — it STAYS when
+     it carries real output, and is removed again when it only hosted the
+     auto half or brought junk. A refusal happens only when the add itself
+     fails. */
+  var videoBase = instVIdx;
+  var scratchV = -1;
+  var keepScratchV = false;
+  if (videoBase < 0) {
+    videoBase = unFreeBase('video', nestVideoContent ? videoContentOffsets : [0], instS, instE);
+    if (videoBase < 0) {
+      keepScratchV = nestVideoContent;
+      scratchV = unAddScratchTrack('video');
+      if (scratchV < 0) { unErr('cannot add a video track for the nest output'); return false; }
+      videoBase = scratchV;
+    }
+  }
+  var audioBase = instAIdx;
+  var scratchA = -1;
+  var keepScratchA = false;
+  if (audioBase < 0) {
+    audioBase = unFreeBase('audio', nestAudioContent ? audioContentOffsets : [0], instS, instE);
+    if (audioBase < 0) {
+      keepScratchA = nestAudioContent;
+      scratchA = unAddScratchTrack('audio');
+      if (scratchA < 0) { unErr('cannot add an audio track for the nest output'); return false; }
+      audioBase = scratchA;
+    }
+  }
+
+  /* build the plan: nest vi -> videoBase+i, nest aj -> audioBase+j */
   var plan = [];
   var lists = [
-    { l: nest.videoTracks, kind: 'video', base: instVIdx },
-    { l: nest.audioTracks, kind: 'audio', base: instAIdx }
+    { l: nest.videoTracks, kind: 'video', base: videoBase },
+    { l: nest.audioTracks, kind: 'audio', base: audioBase }
   ];
-  /* does the nest carry real audio content? (empty nest audio tracks are the
-     Premiere minimum, not content) */
-  var nestAudioContent = false;
-  try {
-    var nAT = 0;
-    try { nAT = Number(nest.audioTracks.numTracks); } catch (eNA) { nAT = 0; }
-    for (var at3 = 0; at3 < nAT; at3++) {
-      var atr3 = null;
-      try { atr3 = nest.audioTracks[at3]; } catch (eNA2) { atr3 = null; }
-      if (!atr3) continue;
-      var an3 = 0;
-      try { an3 = Number(atr3.clips.numItems); } catch (eNA3) { an3 = 0; }
-      if (an3 > 0) { nestAudioContent = true; break; }
-    }
-  } catch (eNA4) { nestAudioContent = false; }
 
   for (var g = 0; g < lists.length; g++) {
     var nT = 0;
@@ -364,15 +708,38 @@ function unUnnestOne(inst, instName, instS, instE, instIn, instOut, instVIdx, in
     }
   }
 
+  /* the collateral half of overwriteClip: the 4-arg form places BOTH halves,
+     and the other media type's track is chosen per plan item as
+     (instVIdx/instAIdx >= 0 ? it : 0) at placement time. Pre-flight that
+     track too — a silent overwrite of a foreign clip there (music on A1
+     under a video-only instance) is exactly the data loss this guard
+     exists for. With the guard in place the rollback below only ever
+     removes what we placed ourselves. */
+  for (var p2 = 0; p2 < plan.length; p2++) {
+    var item2 = plan[p2];
+    var colKind = item2.kind === 'video' ? 'audio' : 'video';
+    var colIdx = colKind === 'audio' ? audioBase : videoBase;
+    if (colIdx >= unTrackCount(colKind)) { unErr('not enough tracks (collateral ' + colKind + ')'); return false; }
+    if (unLocked(colKind, colIdx)) { unErr('collateral ' + colKind + ' track locked'); return false; }
+    var nC = unClipCount(colKind, colIdx);
+    for (var f2 = 0; f2 < nC; f2++) {
+      var fc2 = unClipAt(colKind, colIdx, f2);
+      if (!fc2) continue;
+      if (unIsOurs(fc2, instName, instS, instE)) continue;
+      var fs2 = unTicks(fc2.start), fe2 = unTicks(fc2.end);
+      if (isNaN(fs2) || isNaN(fe2)) continue;
+      if (fs2 < item2.tgtE && fe2 > item2.tgtS) { unErr('foreign content on the collateral ' + colKind + ' track'); return false; }
+    }
+  }
+
   /* place */
   var placedHere = 0;
   var placedRanges = {}; /* 'video:3' -> [{s,e}, ...] for the sliver sweep */
   var placedSigs = [];
-  var resetDone = {};
   for (var q = 0; q < plan.length; q++) {
     var it = plan[q];
-    var vArg = it.kind === 'video' ? it.tgtIdx : (instVIdx >= 0 ? instVIdx : 0);
-    var aArg = it.kind === 'audio' ? it.tgtIdx : (instAIdx >= 0 ? instAIdx : 0);
+    var vArg = it.kind === 'video' ? it.tgtIdx : videoBase;
+    var aArg = it.kind === 'audio' ? it.tgtIdx : audioBase;
     var placeOk = false;
     try {
       it.pi.setInPoint(it.sIn / unTPS, 4);
@@ -381,36 +748,34 @@ function unUnnestOne(inst, instName, instS, instE, instIn, instOut, instVIdx, in
     } catch (ePL) {
       unErr('overwriteClip failed (' + it.nm + '): ' + String(ePL));
       unErrors++;
+      unResetPi(it.pi);
       continue;
     }
-    if (!placeOk) { unErr('overwriteClip returned false (' + it.nm + ')'); unErrors++; continue; }
+    if (!placeOk) { unErr('overwriteClip returned false (' + it.nm + ')'); unErrors++; unResetPi(it.pi); continue; }
     placedHere++;
     placedSigs.push({ kind: it.kind, idx: it.tgtIdx, nm: it.nm, s: it.tgtS, e: it.tgtE });
     var rKey = it.kind + ':' + it.tgtIdx;
     if (!placedRanges[rKey]) placedRanges[rKey] = [];
     placedRanges[rKey].push({ s: it.tgtS, e: it.tgtE });
-    try {
-      var pid = '';
-      try { pid = String(it.pi.nodeId); } catch (eID) { pid = '_' + q; }
-      if (!resetDone[pid]) {
-        it.pi.setInPoint(-1, 4);
-        it.pi.setOutPoint(-1, 4);
-        resetDone[pid] = true;
-      }
-    } catch (eRS) { /* reset is best-effort */ }
+    unResetPi(it.pi);
   }
   if (placedHere < plan.length) {
     /* partial placement: roll back what landed and keep the nest intact —
-       removing the instance now would lose the content that failed to place */
+       removing the instance now would lose the content that failed to place.
+       The brought halves go first (the link-follow needs the placed clips
+       findable), then the placements themselves; the added tracks go last —
+       nothing of the run stays. */
+    unRemoveBroughtHalves(placedSigs);
     for (var rb = 0; rb < placedSigs.length; rb++) {
       var sig = placedSigs[rb];
       unSweepTrack(sig.kind, sig.idx, [{ s: sig.s, e: sig.e }], sig.nm, null);
     }
+    if (scratchA >= 0 && !unRemoveScratchTrack('audio', scratchA)) unErrors++;
+    if (scratchV >= 0 && !unRemoveScratchTrack('video', scratchV)) unErrors++;
     unErr('partial placement — rolled back, nest kept');
     unErrors++;
     return false;
   }
-  if (placedHere === 0) return false;
 
   /* remove every half of the instance: the video wrapper and the linked audio
      half on the instance's own tracks (name+instance-span match), plus any
@@ -423,15 +788,19 @@ function unUnnestOne(inst, instName, instS, instE, instIn, instOut, instVIdx, in
     var parts = rKey2.split(':');
     unSweepTrack(parts[0], Number(parts[1]), placedRanges[rKey2], instName, placedSigs);
   }
-  /* when the nest carries NO audio content, an A/V constituent (a .mov with
-     sound) placed via overwriteClip may bring audio the nest never had —
-     sweep it off the audio track it was aimed at (name+span match) */
-  if (!nestAudioContent) {
-    for (var ar = 0; ar < placedSigs.length; ar++) {
-      if (placedSigs[ar].kind !== 'video') continue;
-      var aTarget = instAIdx >= 0 ? instAIdx : 0;
-      unSweepTrack('audio', aTarget, [{ s: placedSigs[ar].s, e: placedSigs[ar].e }], placedSigs[ar].nm, placedSigs);
-    }
+  /* an A/V constituent brings its own sound with itself — it is the LINKED
+     counterpart of the placed clip, so it is followed by link and removed
+     (from wherever it landed). Same-name same-span clips that are not
+     linked to our placements — above all the original audio that stayed on
+     its track — are never touched. */
+  unRemoveBroughtHalves(placedSigs);
+  /* an added track that only hosted the auto half or brought junk goes
+     away; one carrying real output stays with the output on it */
+  if (scratchA >= 0 && !keepScratchA) {
+    if (!unRemoveScratchTrack('audio', scratchA)) unErrors++;
+  }
+  if (scratchV >= 0 && !keepScratchV) {
+    if (!unRemoveScratchTrack('video', scratchV)) unErrors++;
   }
   if (unHalvesLeft(instName, instS, instE, instVIdx, instAIdx, placedSigs)) {
     unErr('instance halves still present after removal');
@@ -446,56 +815,129 @@ function unUnnestOne(inst, instName, instS, instE, instIn, instOut, instVIdx, in
 /* ---------- group the selection into unique instances ---------- */
 
 /* one nest instance = the video half plus its linked audio half (or vice
-   versa); both halves match isSequence() and carry the same nodeId+span */
-var unDedup = [];
+   versa). Probed getLinkedItems (the Smart Nest grouping recipe) decides
+   membership: the old nodeId|start|end key collapsed two same-span
+   instances of one nest on different tracks into a single entry, so only
+   one of them was ever unnested. A linked item is matched to a selection
+   entry by mediaType + parentTrackIndex + name+span (reference equality of
+   trackItems is unreliable); the same-source same-span scan is the fallback
+   when getLinkedItems is unavailable or silent (a UI-nest video-only
+   instance — it may even throw). Twins of the same nest with identical
+   spans cannot be told apart there — the old key-based dedup merged them
+   the same way. */
+
+function unSamePi(a, b) {
+  var na = '', nb = '';
+  try { na = String(a.projectItem.nodeId); } catch (eN1) { na = ''; }
+  try { nb = String(b.projectItem.nodeId); } catch (eN2) { nb = ''; }
+  return na !== '' && na === nb;
+}
+
+function unSelSig(entry) {
+  var c = entry.clip;
+  var mt = 'video';
+  try { mt = String(c.mediaType) === 'Audio' ? 'audio' : 'video'; } catch (eM) { mt = 'video'; }
+  return { mt: mt, idx: entry.trackIndex, name: unName(c), s: unTicks(c.start), e: unTicks(c.end) };
+}
+
+function unSameSpan(aS, aE, bS, bE) {
+  if (isNaN(aS) || isNaN(aE) || isNaN(bS) || isNaN(bE)) return false;
+  return Math.abs(aS - bS) <= unTol && Math.abs(aE - bE) <= unTol;
+}
+
+var unInsts = [];
 for (var s = 0; s < unSel.length; s++) {
-  var sc = unSel[s].clip;
-  if (!sc) continue;
+  if (unSel[s]._claimed) continue;
+  var lead = unSel[s].clip;
+  if (!lead) continue;
   var spi = null;
-  try { spi = sc.projectItem; } catch (eSP) { spi = null; }
+  try { spi = lead.projectItem; } catch (eSP) { spi = null; }
   var sIsSeq = false;
   try { sIsSeq = spi && typeof spi.isSequence === 'function' && spi.isSequence() === true; } catch (eIS) { sIsSeq = false; }
-  if (!sIsSeq) { unErr('not a nest'); continue; }
+  if (!sIsSeq) { unErr('not a nest'); unSel[s]._claimed = true; continue; }
+  var leadSig = unSelSig(unSel[s]);
   var sNode = '';
   try { sNode = String(spi.nodeId); } catch (eSN2) { sNode = ''; }
-  var sS = unTicks(sc.start), sE = unTicks(sc.end);
-  var sKey = sNode + '|' + sS + '|' + sE;
-  var sMt = 'video';
-  try { sMt = String(sc.mediaType) === 'Audio' ? 'audio' : 'video'; } catch (eMT) { sMt = 'video'; }
-  var found = -1;
-  for (var d = 0; d < unDedup.length; d++) { if (unDedup[d].key === sKey) { found = d; break; } }
-  if (found >= 0) {
-    /* prefer the video half as the primary */
-    if (sMt === 'video' && unDedup[found].mt !== 'video') {
-      unDedup[found].clip = sc;
-      unDedup[found].mt = 'video';
-      unDedup[found].trackIndex = unSel[s].trackIndex;
+  unSel[s]._claimed = true;
+
+  var links = null;
+  try { links = lead.getLinkedItems(); } catch (eLK) { links = null; }
+  if (links && links.length) {
+    for (var lj = 0; lj < links.length; lj++) {
+      var lm = null;
+      try { lm = links[lj]; } catch (eLJ) { lm = null; }
+      if (!lm) continue;
+      var lmt = 'video';
+      try { lmt = String(lm.mediaType) === 'Audio' ? 'audio' : 'video'; } catch (eMT2) { lmt = 'video'; }
+      var lti = -1;
+      try { lti = Number(lm.parentTrackIndex); } catch (ePT2) { lti = -1; }
+      if (isNaN(lti)) lti = -1; /* unreadable on some hosts — span decides */
+      var lname = '';
+      try { lname = String(lm.name); } catch (eLN2) { lname = ''; }
+      var ls = NaN, le = NaN;
+      try { ls = Number(lm.start.ticks); } catch (eLS) { ls = NaN; }
+      try { le = Number(lm.end.ticks); } catch (eLE) { le = NaN; }
+      for (var j2 = 0; j2 < unSel.length; j2++) {
+        if (unSel[j2]._claimed) continue;
+        var sig2 = unSelSig(unSel[j2]);
+        if (sig2.mt !== lmt) continue;
+        if (lti >= 0 && sig2.idx !== lti) continue;
+        if (sig2.name !== lname || !unSameSpan(sig2.s, sig2.e, ls, le)) continue;
+        unSel[j2]._claimed = true;
+        break;
+      }
     }
-    continue;
+  } else {
+    /* getLinkedItems unavailable or silent — the same-source same-span
+       selection entry of the other media type is the counterpart */
+    for (var j3 = 0; j3 < unSel.length; j3++) {
+      if (unSel[j3]._claimed) continue;
+      var sig3 = unSelSig(unSel[j3]);
+      if (sig3.mt === leadSig.mt) continue;
+      if (!unSameSpan(sig3.s, sig3.e, leadSig.s, leadSig.e)) continue;
+      if (!unSamePi(lead, unSel[j3].clip)) continue;
+      unSel[j3]._claimed = true;
+      break;
+    }
   }
-  unDedup.push({ key: sKey, clip: sc, mt: sMt, trackIndex: unSel[s].trackIndex, node: sNode });
+  unInsts.push({ clip: lead, mt: leadSig.mt, trackIndex: leadSig.idx, node: sNode });
 }
-if (unDedup.length === 0) {
+if (unInsts.length === 0) {
   return { ok: false, message: 'Unnest: no nested-sequence clips in the selection.' };
 }
 
 /* ---------- process each instance ---------- */
 
-for (var k = 0; k < unDedup.length; k++) {
-  var inst = unDedup[k].clip;
+for (var k = 0; k < unInsts.length; k++) {
+  var inst = unInsts[k].clip;
   var instName = unName(inst);
   var instS = unTicks(inst.start), instE = unTicks(inst.end);
   var instIn = unTicks(inst.inPoint), instOut = unTicks(inst.outPoint);
 
-  /* the primary half's track index */
-  var primaryType = unDedup[k].mt;
-  var primaryIdx = unFindTrackIdx(primaryType, instName, instS, instE);
-  if (primaryIdx < 0) { primaryIdx = unDedup[k].trackIndex; }
+  /* the primary half's track: the one the user actually selected (the group
+     keeps the selection's trackIndex). The lowest-track scan is only a
+     staleness fallback — it used to steal the primary from the selection
+     (a nest on V1 and V5 unnested the unselected V1 instance). */
+  var primaryType = unInsts[k].mt;
+  var primaryIdx = -1;
+  if (unInsts[k].trackIndex >= 0 && unInsts[k].trackIndex < unTrackCount(primaryType) &&
+      unTrackHasOurs(primaryType, unInsts[k].trackIndex, instName, instS, instE)) {
+    primaryIdx = unInsts[k].trackIndex;
+  }
+  if (primaryIdx < 0) { primaryIdx = unFindTrackIdx(primaryType, instName, instS, instE); }
 
-  /* the linked counterpart half's track (the auto audio half of a nest
-     instance is linked, so both halves carry the same name+span) */
-  var instVIdx = primaryType === 'video' ? primaryIdx : unFindTrackIdx('video', instName, instS, instE);
-  var instAIdx = primaryType === 'audio' ? primaryIdx : unFindTrackIdx('audio', instName, instS, instE);
+  /* the linked counterpart half's track — resolved from getLinkedItems
+     (probed: the auto audio half of a nest instance is linked, and linked
+     items carry parentTrackIndex); both halves carry the same name+span */
+  var instVIdx = -1;
+  var instAIdx = -1;
+  if (primaryType === 'video') {
+    instVIdx = primaryIdx;
+    instAIdx = unCounterpartTrackIdx(inst, 'audio', instName, instS, instE);
+  } else {
+    instAIdx = primaryIdx;
+    instVIdx = unCounterpartTrackIdx(inst, 'video', instName, instS, instE);
+  }
 
   unUnnestOne(inst, instName, instS, instE, instIn, instOut, instVIdx, instAIdx);
 }
@@ -523,5 +965,6 @@ if (unNests === 0) {
 }
 var unMsg2 = 'Unnested ' + unNests + ' nest(s) — ' + unPlaced + ' clip(s) placed.';
 if (unSkipped > 0) unMsg2 += ' ' + unSkipped + ' skipped (' + unJoinReasons() + ').';
+if (unErrors > 0) unMsg2 += ' ' + unErrors + ' error(s).';
 unMsg2 += ' One undo step per placement/removal.';
-return { ok: true, message: unMsg2, counts: { nests: unNests, placed: unPlaced, skipped: unSkipped } };
+return { ok: true, message: unMsg2, counts: { nests: unNests, placed: unPlaced, skipped: unSkipped, errors: unErrors } };

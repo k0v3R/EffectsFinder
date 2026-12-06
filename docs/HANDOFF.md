@@ -46,7 +46,7 @@ Treat these as settled. Reopening one is a user decision, not an agent cleanup.
 
 - Search (quick + strict, layout correction, RAW pseudo-effect filter), grouping, favorites, recents.
 - Command mode: toggle by lead icon / `` ` `` / `Alt+Space`; own favorites and recents; `all` shows everything; results are never rendered.
-- Built-in commands: Smart Bins, Auto Bins, Smart Nest, Unnest, Remove Transitions, Close Gaps, Remove Effects.
+- Built-in commands: Smart Bins, Auto Bins, Smart Nest, Unnest, Remove Transitions, Remove Effects.
 - English-only UI. No status plates, no MessageBox, no hints.
 - Per-kind effect cache, host-side `patchPrefs`, atomic mailbox writes, 200 s shell eval timeout.
 - Panel restyle (0.8.7). Hotkey re-invoke semantics (0.8.6).
@@ -70,7 +70,7 @@ Work only on these, or on what the user asks next.
 
 ### Commands
 
-Command-scoped open items live in [docs/HANDOFF-COMMANDS.md](HANDOFF-COMMANDS.md) → Open items: missing Remove Transitions mock suite, Remove Effects audio side unverified, Unnest audio-nest e2e, `qe.project.getSequenceAt` probe, Slip/Slide and Speed/Reverse backlog.
+Command-scoped open items live in [docs/HANDOFF-COMMANDS.md](HANDOFF-COMMANDS.md) → Open items: Slip/Slide + Speed/Reverse probe backlog, Auto/Smart Bins P1s.
 
 ## Pitfalls that are easy to re-bite
 

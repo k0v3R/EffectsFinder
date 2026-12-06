@@ -20,7 +20,7 @@ Runtime, `jsx/ppro.jsx`:
 - UTF-8 **with BOM** — check the first three bytes (`EF BB BF`) after every write. PowerShell write: `[IO.File]::WriteAllText($path, $text, (New-Object Text.UTF8Encoding $true))`.
 - A top-level `return` is legal — the host wraps the body in a function. Return `{ ok: true, message: '…' }`, a plain string, or nothing. `ok:false` leaves the window open; `message` is never rendered, it is reply data only. Success closes the window.
 - Guard the environment: `typeof app === 'undefined' || !app.project` and a missing `activeSequence` both return `{ok:false}`.
-- Give every top-level variable and function a unique short prefix (one per file), wrap every host call in try/catch, feature-detect with `typeof fn === 'function'`. Style reference: `com.effectsfinder/commands/Close Gaps.jsx`.
+- Give every top-level variable and function a unique short prefix (one per file), wrap every host call in try/catch, feature-detect with `typeof fn === 'function'`. Style reference: `com.effectsfinder/commands/Remove Transitions.jsx`.
 - The user folder is the only install target for a personal command. The extension folder is not: on a signed ZXP a write there breaks the signature, and `EffectsFinder-Plugin.exe` update/repair deletes anything outside its payload (`commands\` is excluded from the payload).
 
 ## Workflow
@@ -28,7 +28,7 @@ Runtime, `jsx/ppro.jsx`:
 1. **Agree the behavior** with the user: scope (selection only, which tracks), refusal paths (`ok:false` when there is nothing to do), undo expectations.
 2. **Mine the known facts first.** [PREMIERE-API-NOTES.md](PREMIERE-API-NOTES.md) and the per-command recipes in [HANDOFF-COMMANDS.md](HANDOFF-COMMANDS.md) carry behavior probed on Premiere 26.2.2; a built-in often already contains the exact recipe.
 3. **Probe what is missing** before implementing ([AGENTS.md](AGENTS.md#probes)): `tools/mcp-server.js` `ef_probe`, or `req-<id>.json` / `res-<id>.json` in `%APPDATA%\EffectsFinder\bridge`. Mutating probes: confirm the active sequence first, keep them net-zero.
-4. **Write the file** in a scratch folder outside the repo tree — a personal command is not a repo file. Follow `Close Gaps.jsx`: description line, block comment with behavior and probed facts, prefixed vars, guards, final report.
+4. **Write the file** in a scratch folder outside the repo tree — a personal command is not a repo file. Follow `Remove Transitions.jsx`: description line, block comment with behavior and probed facts, prefixed vars, guards, final report.
 5. **Check statically**: `node --check` a `.js` copy, verify the BOM bytes.
 6. **Pin with a Node mock** mirroring the probed semantics — the load pattern of `tools/test-*.js` (strip `\uFEFF`, `new Function('app', src)`), scratch test file. Recommended for a personal command; mandatory only when it becomes a built-in.
 7. **Install**: copy the file to `%APPDATA%\EffectsFinder\commands\<Name>.jsx`, creating the folder if needed. No Premiere restart — the list is re-read every time the window opens; reopen the window if it is up. When overriding a built-in that came from the commands pack, keep a copy of the replaced file (the pack restores its own bytes on its next run).

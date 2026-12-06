@@ -718,6 +718,66 @@ ok(rTol && rTol.ok === true && rTol.counts.nests === 1, 'the nest is created on 
 ok(sTol.audioTracks[0].clips.numItems === 1 && sTol.audioTracks[0].clips[0] === tolFlash, 'the flash frame one tick-window away is NOT deleted by the auto-item cleanup', String(sTol.audioTracks[0].clips.numItems));
 ok(sTol.audioTracks[1].clips.numItems === 1 && sTol.audioTracks[1].clips[0] === tolA, 'the unselected linked half survives');
 
+console.log('gutted nest \u2192 placement refused:');
+/* a keep-match miss gutted the nest silently and the source was overwritten
+   with it (the audit's data-loss path) — now the count gate refuses */
+var shotG = makeFootage('shotG');
+var cG = makeClip({ name: 'shotG', pi: shotG, type: 'video', start: second(5), end: second(10), selected: true });
+var sG = makeSequence('Temp 1', [[cG], [], []], [[]]);
+var projG = makeProject('Temp 1', [shotG], [sG]);
+projG.activeSequence = sG;
+attachProject(sG, projG);
+var origCSG = sG.createSubsequence;
+sG.createSubsequence = function (ignore) {
+  var nest = origCSG(ignore);
+  /* simulate the miss: the member's copy is gone from the fresh nest */
+  while (nest.videoTracks[0].clips.numItems > 0) nest.videoTracks[0].clips.splice(0, 1);
+  return nest;
+};
+var rG = run(projG);
+ok(rG && rG.ok === false && /kept 0 of 1 clip/.test(rG.message), 'a gutted nest refuses the placement', JSON.stringify(rG));
+ok(sG.videoTracks[0].clips.numItems === 1 && sG.videoTracks[0].clips[0] === cG, 'the source clip is intact');
+var binG = findBin(projG.rootItem, 'Smart Nest');
+ok(binG && binG.children.length === 0, 'no nest landed in the bin');
+
+console.log('scratch removal failure aborts the run:');
+/* the surviving extra track would shift every later plan's track indices
+   (addTracks inserts at index 0) — the run must stop, not continue blind */
+var shotA1 = makeFootage('shotA1');
+var shotA2 = makeFootage('shotA2');
+var musicA = makeFootage('music');
+var cA1 = makeClip({ name: 'shotA1', pi: shotA1, type: 'video', start: second(5), end: second(10), selected: true });
+var cA2 = makeClip({ name: 'shotA2', pi: shotA2, type: 'video', start: second(20), end: second(25), selected: true });
+var cMusicA = makeClip({ name: 'music', pi: musicA, type: 'audio', start: 0, end: second(40), selected: false });
+var sAb = makeSequence('Temp 1', [[cA1, cA2], [], []], [[cMusicA]]);
+var projAb = makeProject('Temp 1', [shotA1, shotA2, musicA], [sAb]);
+projAb.activeSequence = sAb;
+attachProject(sAb, projAb);
+var origRemoveAb = sAb.removeAudioTrack;
+var removeCallsAb = 0;
+sAb.removeAudioTrack = function (idx) {
+  removeCallsAb += 1;
+  if (removeCallsAb === 1) return; /* the first scratch removal silently fails */
+  return origRemoveAb(idx);
+};
+var rAb = run(projAb);
+ok(rAb && rAb.counts.nests === 1, 'the first group succeeded before the abort', JSON.stringify(rAb));
+ok(rAb && rAb.counts.errors >= 1 && /was not removed/.test(rAb.message), 'the failed scratch removal is reported', rAb.message);
+var binAb = findBin(projAb.rootItem, 'Smart Nest');
+ok(binAb && binAb.children.length === 1 && binAb.children[0].name === 'shotA1', 'the second group did not run after the scratch failure');
+
+console.log('in/out of exactly 0 is real (not unset):');
+var shotZ = makeFootage('shotZ');
+var cZ = makeClip({ name: 'shotZ', pi: shotZ, type: 'video', start: 0, end: second(5), selected: true });
+var sZ = makeSequence('Temp 1', [[cZ], [], []], [[], [], []]);
+sZ.__in = 0; /* a genuine in-point at 0 — the old tIn > 0 check cleared it */
+sZ.__out = second(3);
+var projZ = makeProject('Temp 1', [shotZ], [sZ]);
+projZ.activeSequence = sZ;
+attachProject(sZ, projZ);
+run(projZ);
+ok(sZ.__in === 0 && sZ.__out === second(3), 'a zero in-point is restored, not cleared', String(sZ.__in) + '/' + String(sZ.__out));
+
 /* ---------- summary ---------- */
 
 lib.finish();

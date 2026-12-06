@@ -282,12 +282,14 @@ function orgMusicHit(name, mediaBase, tokens, joined) {
 }
 
 /* Effect words (sfx without an explicit sfx token) — the last audio step:
-   they decide only when neither spoken nor music signals claimed the file. */
+   they decide only when neither spoken nor music signals claimed the file.
+   'pop' is deliberately absent: it is a genre marker in ORG_MUSIC_WORDS and
+   the music step runs first, so an entry here would be dead code. */
 var ORG_SFX_WORDS = ['whoosh', 'woosh', 'swoosh', 'swish', 'whip', 'impact', 'hit', 'punch',
   'slap', 'thud', 'thump', 'boom', 'bang', 'crash', 'smash', 'stab', 'braam', 'break', 'shatter',
   'glass', 'explosion', 'explode', 'blast', 'rumble', 'riser', 'downer', 'downlifter', 'uplifter',
   'drop', 'drone', 'sting', 'stinger', 'glitch', 'zap', 'laser', 'blip', 'bleep', 'beep', 'ping',
-  'ding', 'dong', 'chime', 'click', 'clack', 'pop', 'snap', 'flick', 'toggle', 'switch', 'ui',
+  'ding', 'dong', 'chime', 'click', 'clack', 'snap', 'flick', 'toggle', 'switch', 'ui',
   'notification', 'alert', 'transition', 'whistle', 'foley', 'footstep', 'step', 'door', 'knock',
   'drawer', 'paper', 'cloth', 'scratch', 'scrape', 'rip', 'tear', 'zip', 'unzip', 'rustle',
   'crumple', 'crunch', 'breath', 'gasp', 'sigh', 'cough', 'sneeze', 'laugh', 'giggle', 'scream',
@@ -374,7 +376,14 @@ function orgClassify(item) {
 
   if (orgIsSequence(item)) {
     var low = name.toLowerCase();
-    if (low.indexOf('nested sequence') === 0 || low.indexOf('вложенная последовательность') === 0) {
+    /* default nest names: EN + RU are live-confirmed; de/fr/es are Premiere's
+       documented localizations ("Verschachtelte Sequenz", "Séquence
+       imbriquée", "Secuencia anidada") — prefix stems, case-folded. Unverifiable
+       strings (ja and the localized MGT inbox name) are deliberately not
+       guessed: a wrong match would misfile a user-named sequence. */
+    if (low.indexOf('nested sequence') === 0 || low.indexOf('вложенная последовательность') === 0 ||
+        low.indexOf('verschachtelte sequenz') === 0 || low.indexOf('séquence imbriquée') === 0 ||
+        low.indexOf('secuencia anidada') === 0) {
       return { cat: ORG_CAT.OTHER, sub: 'other_nested' };
     }
     return { cat: ORG_CAT.SEQUENCES, sub: '' };
