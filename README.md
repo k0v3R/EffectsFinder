@@ -22,12 +22,12 @@ The list is never hardcoded. It is read from the installed Premiere through QE D
 
 | Search | Commands |
 |---|---|
-| ![Search results for “blur”](docs/img/search-blur.png) | ![Command mode](docs/img/command-mode.png) |
+| <img src="docs/img/search-blur.png" alt="Search results for “blur”" width="400"> | <img src="docs/img/command-mode.png" alt="Command mode" width="400"> |
 | Literal + word initials (`ws` → Warp Stabilizer) | Smart Bins, Smart Nest, Unnest and more |
 
 | Layout correction | Favorites |
 |---|---|
-| ![Russian layout цфкз finds Warp Stabilizer](docs/img/search-layout.png) | ![Favorites](docs/img/favorites.png) |
+| <img src="docs/img/search-layout.png" alt="Russian layout цфкз finds Warp Stabilizer" width="400"> | <img src="docs/img/favorites.png" alt="Favorites" width="400"> |
 | Physical-key mapping, both directions | Starred items, own recents |
 
 ## Features
