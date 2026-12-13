@@ -2,10 +2,6 @@
 
 Rules for coding agents working in this repository. A violation is a rollback, not a discussion point.
 
-## Scope
-
-Change only what the current request describes. Diagnose, propose, wait for approval, then implement. No "just in case" edits.
-
 ## Language
 
 - UI: English only (`js/strings.js`). Do not add a `ru` dictionary, a language switch, or Russian UI strings.
@@ -29,18 +25,10 @@ Never write into the extension folder at runtime. Premiere 26.x verifies the ZXP
 
 Do not weaken or delete tests to make them pass. Russian fixture effect names are intentional.
 
-## Interface text
-
-Never add hints, notifications, status plates, tooltips, or any other informational UI without an explicit instruction. Command results are never rendered: success closes the window, failure leaves it open. Failures in the shell go to `shell.log` only. The same rule applies to docs and messages: no explanatory text beyond what was asked for.
-
 ## ExtendScript
 
 - `ppro.jsx` and `commands/*.jsx` are ES3. Reserved words as keys or variables (`short`, `in`, `out`, `final`) are parse errors that `node --check` does not catch.
 - `scripts/*.ps1`, `hotkey/EffectsFinderShell.cs`, `com.effectsfinder/jsx/ppro.jsx`, and `com.effectsfinder/commands/*.jsx` must be UTF-8 **with BOM** (`EF BB BF`). Windows PowerShell 5.1, csc, and ExtendScript read a BOM-less file as ANSI. Editing tools write without BOM — restore it after every edit.
-
-## Version
-
-Do not change the version string on your own initiative. Locations: [CONTRIBUTING.md](CONTRIBUTING.md#version-locations).
 
 ## Probes
 

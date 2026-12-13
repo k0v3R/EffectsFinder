@@ -172,10 +172,6 @@ Payload: every `com.effectsfinder/commands/*.jsx` embedded byte-exact (BOM inclu
 
 CLI: `--install`, `--uninstall`, `--data <folder>`. Exit 0 ok / 1 errors / 2 usage. An existing file with different bytes is backed up to `commands-backup/<yyyy-MM-dd HH.mm.ss>/`. Uninstall removes only the pack's own filenames. Plugin presence is a warning, not a blocker.
 
-No version anywhere — not in the UI, the CLI, or the filename. English-only UI. Dark theme matching `css/style.css`.
-
-After changing a command's first `//` description line: rebuild the installer manually and re-sync the user folder via the installer CLI.
-
 ## Tests and deployment
 
 ```powershell

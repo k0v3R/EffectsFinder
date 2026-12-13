@@ -126,6 +126,8 @@ Dockable settings. Owns scale, position, search mode, both hotkeys. Writes prefs
 
 Hotkey capture writes `hotkey.txt` / `hotkey2.txt` (`модификаторы,VK,подпись`). Applied after a Premiere restart.
 
+Every clickable control carries a native `title` tooltip (`tip*` strings). Confirmations and host errors go to the notice strip (`#notice`) pinned to the frame's bottom edge above the footer: 3 s auto-hide, as in DocsViewer / NotesMaker. A setting whose `patchPrefs` failed is put back to its saved value.
+
 ## Shell (`hotkey/EffectsFinderShell.cs`)
 
 - `WH_KEYBOARD_LL`, pid cache refreshed on a 2 s timer — `Process.GetProcessesByName` never runs inside the hook.
@@ -159,7 +161,7 @@ Nothing is written into the extension folder at runtime. Premiere 26.x verifies 
 
 ## Versioning and cache-busters
 
-Version lives in `EffectsFinderShell.cs` (`AppVersion`), `CSXS/manifest.xml` (`ExtensionBundleVersion`, both `Version` attributes, both `MainPath ?v=NNN`), `panel.html` (`CURRENT_VERSION`, footer-tag tooltip), `ppro.jsx` (`version`). Sub-resources in `index.html`, `panel.html`, `launcher/index.html` carry `?v=NNN` on every css/js URL.
+Version lives in `EffectsFinderShell.cs` (`AppVersion`), `CSXS/manifest.xml` (`ExtensionBundleVersion`, both `Version` attributes, both `MainPath ?v=NNN`), `panel.html` (`CURRENT_VERSION`, footer-tag tooltip), `ppro.jsx` (`version`), `package.json`, the `README.md` version badge. Sub-resources in `index.html`, `panel.html`, `launcher/index.html` carry `?v=NNN` on every css/js URL.
 
 `NNN` is the version without dots (`0.8.7` → `087`). A page change within the same version does not touch `?v=`; caches are cleared with Premiere closed instead.
 

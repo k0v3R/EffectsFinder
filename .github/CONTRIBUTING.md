@@ -4,7 +4,7 @@ Thank you for looking at EffectsFinder.
 
 Build, test, BOM, version locations and coding conventions live in
 [docs/CONTRIBUTING.md](../docs/CONTRIBUTING.md).
-Hard rules (UI text, ES3, no runtime writes into the extension folder) live in
+Hard rules (English-only UI, ES3/BOM, no runtime writes into the extension folder) live in
 [docs/AGENTS.md](../docs/AGENTS.md).
 Architecture: [docs/ARCHITECTURE.md](../docs/ARCHITECTURE.md).
 

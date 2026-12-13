@@ -44,4 +44,3 @@ body:
       options:
         - label: I ran `install.ps1` and restarted Premiere
         - label: WebView2 Runtime is present (the frameless window appears at all)
-        - label: This is not a request for new UI text / notifications

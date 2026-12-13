@@ -646,10 +646,9 @@
     });
   }
 
-  /* Running a command records it to the command recents; the run itself
-     still shows no status messages (user decision). On success the window
-     hides itself (like apply); on failure it stays open with the query
-     intact. */
+  /* Running a command records it to the command recents. On success the
+     window hides itself (like apply); on failure it stays open with the
+     query intact. */
   function runCommand(item) {
     if (state.busy) return;
     state.busy = true;

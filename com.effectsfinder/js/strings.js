@@ -42,9 +42,28 @@
     notSet: 'Not Set',
     notePressKeys: 'Enter Hotkey...',
     noteNeedModifier: 'Use Ctrl, Alt, Shift or Win.',
-    refreshEffects: 'Refresh Effects',
     loadingEffects: 'Loading effects…',
-    clearRecents: 'Clear Recent',
+
+    /* Settings panel tooltips (native title, Docs Viewer / Notes Maker style) */
+    tipHotkey: 'Click to change',
+    tipHotkeyCommand: 'Click to change',
+    tipQuick: 'On: also matches word initials; off: literal only',
+    tipScale: 'Size of the search window',
+    tipPosition: 'Where the search window opens',
+    tipRefreshEffects: 'Reload the effect list',
+    tipClearRecents: 'Clear recent effects and commands',
+
+    /* Settings panel notices (the strip above the footer) */
+    noticeHotkeySaved: 'Search hotkey saved — applies after a Premiere restart',
+    noticeHotkeyCommandSaved: 'Command hotkey saved — applies after a Premiere restart',
+    noticeHotkeyNotSaved: 'Hotkey not saved: {0}',
+    noticeRecentsCleared: 'Recent effects and commands cleared',
+    noticeEffectsRefreshed: 'Effects will be reloaded on the next search',
+    noticeEffectsRefreshFailed: 'Effects not refreshed: {0}',
+    noticeNotSaved: 'Could not save: {0}',
+    noticePrefsNotLoaded: 'Settings not loaded: {0}',
+    prefsCorrupt: 'prefs.json is corrupt',
+    noticeHostUnavailable: 'Premiere is not responding — settings unavailable',
     emptyResponse: 'Empty reply from Premiere.',
     evalError: 'Script error in Premiere (EvalScript error).',
     badResponse: 'Unrecognised reply from Premiere: {0}'

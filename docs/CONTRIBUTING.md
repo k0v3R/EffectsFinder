@@ -116,6 +116,7 @@ Change all of them together, and only when the user asked for a bump:
 | `com.effectsfinder/panel.html` | `CURRENT_VERSION` (Releases button tooltip) |
 | `com.effectsfinder/jsx/ppro.jsx` | `version` in `$._EFF_` |
 | `package.json` | `version` (metadata only; nothing in CI or the product reads it) |
+| `README.md` | version badge |
 
 `scripts/build-zxp.ps1` has a default `$Version` — update it in the same pass.
 

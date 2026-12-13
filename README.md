@@ -10,7 +10,7 @@ Press `Ctrl+Space` in Premiere, type, press `Enter` — the effect lands on ever
 [![CI](https://github.com/k0v3R/EffectsFinder/actions/workflows/tests.yml/badge.svg)](https://github.com/k0v3R/EffectsFinder/actions/workflows/tests.yml)
 [![Platform](https://img.shields.io/badge/platform-Windows-0078d6.svg?logo=windows&logoColor=white)](#requirements)
 [![Premiere Pro](https://img.shields.io/badge/Premiere%20Pro-14.0%E2%80%9326.x-2d32aa.svg)](#requirements)
-[![Version](https://img.shields.io/badge/version-0.8.8-005cc8.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.8.9-005cc8.svg)](CHANGELOG.md)
 
 [Features](#features) · [Install](#install) · [Use](#use) · [Commands](#commands) · [How it works](#how-it-works) · [Troubleshooting](#troubleshooting) · [Contributing](#contributing) · [Legal](#legal-and-privacy)
 
@@ -82,7 +82,7 @@ Both stop the running search window first. Without a checkout, delete the extens
 | Double-click the empty field | Show last 3 items |
 | Click outside | Close |
 
-Success closes the window. Failure leaves it open. There are no status plates and no tray icon.
+Success closes the window. Failure leaves it open. There is no tray icon.
 
 ## Commands
 

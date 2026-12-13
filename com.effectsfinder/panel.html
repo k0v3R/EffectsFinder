@@ -33,13 +33,12 @@
     -webkit-user-select: none;
   }
   .set-group {
+    position: relative; /* anchors the notice strip at the frame's bottom edge */
     border: 1px solid #0e0e0e; /* dark subtle outline, like the mockup */
     border-radius: 3px;
     padding: 6px 12px 10px;
     margin-bottom: 5px; /* footer sits 5px below the frame border — Docs Viewer's divider offset */
-    flex: 1; /* fill the panel height: empty space inside below the buttons */
-    display: flex; /* column: actions can stick to the bottom-right corner */
-    flex-direction: column;
+    flex: 1; /* fill the panel height: empty space inside below the rows */
   }
   .set-row {
     display: flex;
@@ -60,7 +59,7 @@
     font: inherit;
     font-size: 11px;
     outline: none;
-    cursor: pointer;
+    cursor: default; /* no hand cursor: Premiere panels keep the arrow */
   }
   .set-input:hover, .set-select:hover, .set-btn:hover { border-color: var(--border-light); }
   .set-input { padding: 0 6px; text-align: center; }
@@ -98,7 +97,7 @@
     border: 1px solid var(--border-light);
     border-radius: 6px;
     outline: none;
-    cursor: pointer;
+    cursor: default; /* no hand cursor: Premiere panels keep the arrow */
   }
   .switch input:checked { background: var(--accent); border-color: var(--accent); }
   .switch .knob {
@@ -113,12 +112,6 @@
     transition: left 0.12s ease;
   }
   .switch input:checked ~ .knob { left: 14px; background: #ffffff; }
-  .set-actions {
-    display: flex; /* one row: Refresh and Clear side by side */
-    justify-content: flex-end;
-    gap: 6px;
-    margin-top: auto; /* bottom-right corner of the panel */
-  }
   /* Custom dropdown: opens like Premiere's — dark popup, check on the
      selected item, gray row highlight (never blue). */
   .dd { position: relative; }
@@ -141,7 +134,7 @@
     padding: 4px 8px 4px 22px;
     color: #b4b4b4;
     font-size: 11px;
-    cursor: pointer;
+    cursor: default; /* no hand cursor: Premiere panels keep the arrow */
     white-space: nowrap;
   }
   .dd-item:hover { background: #333338; color: #ffffff; }
@@ -156,9 +149,13 @@
   /* Utility: element fully hidden (Docs Viewer's popovers toggle it). */
   .hidden { display: none !important; }
 
-  /* Footer strip: Docs Viewer's release tag button — icon-only, right edge.
-     Same 5px offsets: frame border above (its divider), panel bottom below. */
-  .set-footer { display: flex; justify-content: flex-end; }
+  /* Footer strip — Docs Viewer / Notes Maker bottom bar: icon-only buttons
+     with a 4px gap. Left cluster: refresh · clear recent; the spacer pushes
+     the release tag to the right edge. Same 5px offsets: frame border above
+     (its divider), panel bottom below. */
+  .set-footer { display: flex; align-items: center; gap: 4px; }
+  .spacer { flex: 1; }
+  /* One style for every footer button — Docs Viewer's release tag button. */
   .tag-btn {
     display: inline-flex;
     align-items: center;
@@ -171,13 +168,36 @@
     border: 1px solid transparent;
     border-radius: 3px;
     outline: none;
-    cursor: pointer;
+    cursor: default; /* no hand cursor: Premiere panels keep the arrow */
   }
   .tag-btn:hover { background: rgba(255, 255, 255, 0.08); }
   .tag-btn:active { background: var(--accent); color: #ffffff; }
   .tag-btn:focus { outline: none; border-color: var(--accent); }
   .tag-btn.active { background: rgba(255, 255, 255, 0.10); }
   .tag-btn svg { width: 15px; height: 15px; }
+
+  /* Notice strip — Docs Viewer / Notes Maker #notice: overlay pinned to the
+     frame's bottom edge, directly above the footer — showing it never moves
+     the rows. No z-index on purpose: it stays below the dropdown lists (20)
+     and the release popover (10). The text is inset like the rows (the
+     frame's 12px); a long host error is cut with an ellipsis, its full text
+     is in the strip's title. */
+  #notice {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    padding: 3px 12px;
+    background: var(--bg);
+    color: var(--err);
+    font-size: 11px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    border-top: 1px solid #0e0e0e;
+  }
+  /* Informational notices (confirmations) are dim, not error-red. */
+  #notice.notice-info { color: var(--dim); }
 
   /* The release popover: Docs Viewer's #release-pop — same padding, radius
      and shadow; right edge aligned with the tag button like the original.
@@ -221,7 +241,7 @@
     font: inherit;
     font-size: 11px;
     outline: none;
-    cursor: pointer;
+    cursor: default; /* no hand cursor: Premiere panels keep the arrow */
   }
   .seg-btn:hover { background: rgba(255, 255, 255, 0.08); }
 </style>
@@ -276,13 +296,22 @@
       </div>
     </div>
 
-    <div class="set-actions">
-      <button id="refreshEffectsBtn" class="set-btn">Refresh Effects</button>
-      <button id="clearRecentsBtn" class="set-btn">Clear Recent</button>
-    </div>
+    <!-- Notice strip (action results, errors): overlays the frame's bottom
+         edge, directly above the footer — it never shifts the rows. -->
+    <div id="notice" class="hidden"></div>
   </div>
 
+  <!-- Footer — Docs Viewer / Notes Maker bottom bar: refresh · clear recent
+       on the left, the release tag on the right. Icons: Feather. The two
+       left tooltips and aria-labels come from applyStaticTexts(). -->
   <div class="set-footer">
+    <button id="refreshEffectsBtn" class="tag-btn" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+    </button>
+    <button id="clearRecentsBtn" class="tag-btn" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>
+    </button>
+    <span class="spacer"></span>
     <button id="btn-release" class="tag-btn" type="button" title="Effects Finder"
             aria-label="Effects Finder releases">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41 11 3H4v7l9.59 9.59a2 2 0 0 0 2.82 0l4.18-4.18a2 2 0 0 0 0-2.82z"/><circle cx="7.5" cy="7.5" r="1" fill="currentColor" stroke="none"/></svg>
@@ -300,14 +329,15 @@
     </div>
   </div>
 
-<script src="js/bridge.js?v=088"></script>
-<script src="js/strings.js?v=088"></script>
+<script src="js/bridge.js?v=089"></script>
+<script src="js/strings.js?v=089"></script>
 <script>
 /*
  * Effects Finder settings panel. The search lives in a separate frameless
  * window; here are the settings only: hotkey, search mode, scale, position,
  * cache/recents cleanup. Changes are written to prefs.json (merge)
- * and picked up by the window on its next show.
+ * and picked up by the window on its next show. Action results and host
+ * errors are reported in the notice strip above the footer.
  */
 (function () {
   'use strict';
@@ -352,17 +382,73 @@
 
   EFBridge.mockCall = mockCall;
 
+  /* ---------- notices ---------- */
+
+  /* Twin of Docs Viewer / Notes Maker showNotice(): every notice auto-hides
+     after 3 seconds — no exceptions. Info (confirmations) is dim, the rest
+     are errors. The strip overlays the frame's bottom edge, so showing it
+     never moves the rows. */
+  var NOTICE_TIMEOUT_MS = 3000;
+  var noticeTimer = null;
+
+  function showNotice(message, info) {
+    var text = String(message || '');
+    els.notice.textContent = text;
+    els.notice.title = text; /* the strip cuts a long host error with an ellipsis */
+    els.notice.classList.toggle('notice-info', !!info);
+    els.notice.classList.remove('hidden');
+    if (noticeTimer) { window.clearTimeout(noticeTimer); noticeTimer = null; }
+    noticeTimer = window.setTimeout(function () {
+      els.notice.classList.add('hidden');
+      noticeTimer = null;
+    }, NOTICE_TIMEOUT_MS);
+  }
+
+  /* The error of a failed host reply, for a notice. */
+  function errorText(res) {
+    return (res && typeof res.error === 'string' && res.error) ? res.error : t('emptyResponse');
+  }
+
   /* ---------- prefs (merge: the window writes favorites in parallel) ---------- */
 
   /* The merge runs host-side in $._EFF_.patchPrefs (ppro.jsx): one evalScript
      call does read→merge→write, so this patch can neither wipe the file after
-     a failed load nor lose the race with the window's parallel write. */
-  function savePrefsPatch(patch) {
-    if (state.mock) return;
-    hostCall('patchPrefs', [JSON.stringify(patch)], function () {});
+     a failed load nor lose the race with the window's parallel write.
+     A failed patch is reported in the notice strip. onDone(res) is optional. */
+  function savePrefsPatch(patch, onDone) {
+    hostCall('patchPrefs', [JSON.stringify(patch)], function (res) {
+      if (!res || !res.ok) showNotice(t('noticeNotSaved', [errorText(res)]));
+      if (onDone) onDone(res);
+    });
+  }
+
+  /* One setting = one key of state. A value that was not saved is put back,
+     so no control keeps showing a state the search window will never read
+     (the notice strip has reported the failure). */
+  function saveSetting(key, value) {
+    var before = state[key];
+    state[key] = value;
+    var patch = {};
+    patch[key] = value;
+    savePrefsPatch(patch, function (res) {
+      if (!res || !res.ok) {
+        state[key] = before;
+        syncControls();
+      }
+    });
   }
 
   /* ---------- markup ---------- */
+
+  /* Tooltip on a clickable control only (never on the row labels): a native
+     title, like Docs Viewer / Notes Maker. A control without visible text
+     (the switch, the footer icons) also gets the text as aria-label. */
+  function setTip(el, key, labelled) {
+    if (!el) return;
+    var text = t(key);
+    el.title = text;
+    if (labelled) el.setAttribute('aria-label', text);
+  }
 
   function applyStaticTexts() {
     if (els.lblHotkey) els.lblHotkey.textContent = t('settingsHotkey');
@@ -370,8 +456,13 @@
     if (els.lblSearch) els.lblSearch.textContent = t('settingsQuick');
     if (els.lblScale) els.lblScale.textContent = t('settingsScale');
     if (els.lblPosition) els.lblPosition.textContent = t('settingsPosition');
-    if (els.refreshEffectsBtn) els.refreshEffectsBtn.textContent = t('refreshEffects');
-    if (els.clearRecentsBtn) els.clearRecentsBtn.textContent = t('clearRecents');
+    setTip(els.hotkeyField, 'tipHotkey', true);
+    setTip(els.hotkeyField2, 'tipHotkeyCommand', true);
+    setTip(els.quickToggle, 'tipQuick', true);
+    setTip(els.scaleBtn, 'tipScale');
+    setTip(els.posBtn, 'tipPosition');
+    setTip(els.refreshEffectsBtn, 'tipRefreshEffects', true);
+    setTip(els.clearRecentsBtn, 'tipClearRecents', true);
     if (els.posList) {
       var cursor = els.posList.querySelector('[data-pos="cursor"]');
       var center = els.posList.querySelector('[data-pos="center"]');
@@ -433,9 +524,6 @@
     if (els.posDd) els.posDd.classList.remove('open');
   }
 
-  /* No status line in the panel (removed per feedback): refresh/clear are
-     silent, and hotkey hints live inside the field itself. */
-
   function applyPrefs(p) {
     if (!p || typeof p !== 'object') return;
     if (typeof p.scale === 'number' && p.scale >= 0.8 && p.scale <= 2) state.scale = p.scale;
@@ -444,10 +532,18 @@
     syncControls();
   }
 
+  /* A failed load is only reported: the controls keep their defaults and
+     nothing is written over the file on disk. */
   function loadRemotePrefs() {
     hostCall('loadPrefs', [], function (res) {
-      if (res && res.ok && res.data && typeof res.data.json === 'string' && res.data.json) {
-        try { applyPrefs(JSON.parse(res.data.json)); } catch (e) { /* ignore */ }
+      if (!res || !res.ok) {
+        showNotice(t('noticePrefsNotLoaded', [errorText(res)]));
+      } else if (res.data && typeof res.data.json === 'string' && res.data.json) {
+        try {
+          applyPrefs(JSON.parse(res.data.json));
+        } catch (e) {
+          showNotice(t('noticePrefsNotLoaded', [t('prefsCorrupt')]));
+        }
       }
       hostCall('getHotkeyText', [1], function (res2) {
         if (res2 && res2.ok && res2.data && typeof res2.data.text === 'string') {
@@ -545,8 +641,12 @@
         if (n === 2) state.hotkey2Label = label;
         else state.hotkeyLabel = label;
         field.value = label;
+        /* The shell reads hotkey.txt when it starts, so the new combo
+           cannot work before Premiere is restarted. */
+        showNotice(t(n === 2 ? 'noticeHotkeyCommandSaved' : 'noticeHotkeySaved'), true);
       } else {
         field.value = ((n === 2) ? state.hotkey2Label : state.hotkeyLabel) || t('notSet');
+        showNotice(t('noticeHotkeyNotSaved', [errorText(res)]));
       }
     });
   }
@@ -558,7 +658,7 @@
 
   /* Footer tooltip: keep in sync with the manifest bundle version —
      docs/CONTRIBUTING.md (Version locations) lists it. */
-  var CURRENT_VERSION = '0.8.8';
+  var CURRENT_VERSION = '0.8.9';
 
   function openExternalUrl(url) {
     /* The standard CEP API lives on cep.util — on window.cep itself the method
@@ -608,6 +708,7 @@
     els.releasesLink = document.getElementById('releasesLink');
     els.releaseBtn = document.getElementById('btn-release');
     els.releasePop = document.getElementById('release-pop');
+    els.notice = document.getElementById('notice');
 
     state.mock = !window.__adobe_cep__;
     EFBridge.mock = state.mock;
@@ -650,8 +751,7 @@
     if (els.quickToggle) {
       els.quickToggle.addEventListener('change', function () {
         /* Toggle on = Quick (non-strict) search, off = Strict. */
-        state.searchStrict = !els.quickToggle.checked;
-        savePrefsPatch({ searchStrict: state.searchStrict });
+        saveSetting('searchStrict', !els.quickToggle.checked);
       });
     }
 
@@ -665,8 +765,7 @@
       els.scaleList.addEventListener('click', function (e) {
         var value = e.target && e.target.getAttribute ? e.target.getAttribute('data-scale') : null;
         if (value === null) return;
-        state.scale = parseFloat(value) || 1;
-        savePrefsPatch({ scale: state.scale });
+        saveSetting('scale', parseFloat(value) || 1);
         syncControls();
         closeDropdowns();
         els.scaleBtn.blur();
@@ -683,8 +782,7 @@
       els.posList.addEventListener('click', function (e) {
         var mode = e.target && e.target.getAttribute ? e.target.getAttribute('data-pos') : null;
         if (!mode) return;
-        state.position = mode;
-        savePrefsPatch({ position: state.position });
+        saveSetting('position', mode);
         syncControls();
         closeDropdowns();
         els.posBtn.blur();
@@ -707,14 +805,21 @@
 
     if (els.refreshEffectsBtn) {
       els.refreshEffectsBtn.addEventListener('click', function () {
-        hostCall('resetCache', [], function () {});
+        /* resetCache only deletes the cache files: the list is read from
+           Premiere again the next time the search window loads. */
+        hostCall('resetCache', [], function (res) {
+          if (res && res.ok) showNotice(t('noticeEffectsRefreshed'), true);
+          else showNotice(t('noticeEffectsRefreshFailed', [errorText(res)]));
+        });
         els.refreshEffectsBtn.blur();
       });
     }
 
     if (els.clearRecentsBtn) {
       els.clearRecentsBtn.addEventListener('click', function () {
-        savePrefsPatch({ recents: [], cmdRecents: [] });
+        savePrefsPatch({ recents: [], cmdRecents: [] }, function (res) {
+          if (res && res.ok) showNotice(t('noticeRecentsCleared'), true);
+        });
         els.clearRecentsBtn.blur();
       });
     }
@@ -729,7 +834,10 @@
     }
 
     ensureHostLoaded(function (okHost) {
-      if (!okHost) return; /* no status line: the fields keep their defaults */
+      if (!okHost) { /* nothing can be read or saved: say so, keep the defaults */
+        showNotice(t('noticeHostUnavailable'));
+        return;
+      }
       loadRemotePrefs();
     });
   }

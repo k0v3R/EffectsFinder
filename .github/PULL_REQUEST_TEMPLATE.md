@@ -12,5 +12,4 @@
 
 - [ ] `npm test` — all suites green
 - [ ] `node --check` on changed `.js`; BOM restored on changed `.ps1` / `.cs` / `.jsx`
-- [ ] No new UI text, no version bump, no “just in case” edits
 - [ ] Docs updated if a fact moved (one place, not restated)

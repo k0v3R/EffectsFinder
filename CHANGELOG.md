@@ -2,14 +2,21 @@
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Dates are 2026. This project does not use SemVer; versions are user-assigned.
 
-## [Unreleased]
+## [0.8.9] — 2026-12-13
+
+Applied to `AppVersion`, manifest versions and `?v=089`, `ppro.jsx`, `panel.html`, the README version badge, `build-zxp.ps1`.
 
 ### Added
 
 - `tools/check-es3.js`: static ES3/BOM check over `commands/*.jsx` (parse as a function body + ES5+ pattern greps); runs first in `tools/run-all.js`.
 - `tools/test-remove-transitions.js`: the missing Remove Transitions mock suite (span verification, the `(false,false)` fallback, locked tracks) — every command now has one.
+- Settings panel tooltips: every clickable control carries a native `title` tooltip — one short line, `tip*` keys in `js/strings.js`, the way DocsViewer and NotesMaker do it. Controls without visible text (the Quick Search switch, the footer icons) also get an `aria-label`.
+- Settings panel: the cursor stays the arrow everywhere (no hand pointer on hover); row labels carry no tooltip.
+- Settings panel notice strip (`#notice`): confirmations and errors are reported in a strip pinned to the frame's bottom edge, directly above the footer — the DocsViewer / Notes Maker twin (3 s auto-hide, dim for confirmations, error color otherwise, never moves the rows). It replaces the silent callbacks: a failed `loadPrefs`, `patchPrefs`, `saveHotkeyText` or `resetCache`, and a host that did not load, are now shown; a saved hotkey says that it applies after a Premiere restart.
 
 ### Removed
+
+- Contributor rule "No informational UI (hints, toasts, status plates) without an explicit ask" (`CODE_OF_CONDUCT.md`) and its echoes in the README, `HANDOFF.md` and a `main.js` comment — the settings panel now ships tooltips and a notice strip.
 
 - Close Gaps command (and its mock suite) — removed from the repo, the installed extension, and the user folder. The external commands-pack exe still embeds it until its next rebuild.
 
@@ -18,6 +25,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Dates a
 - Smart Bins: default nested-sequence names now also match the documented de/fr/es localizations; unverifiable strings (ja, the localized MGT inbox name) stay out deliberately. The dead `'pop'` SFX entry removed (shadowed by the music step).
 - Unnest: instances are grouped by `getLinkedItems` membership (the old `nodeId|start|end` key merged same-span instances on different tracks and silently dropped one); the primary half's track is the selection's track; the counterpart half resolves through `parentTrackIndex`; the nest Sequence resolves through a one-time `nodeId` map. The report carries `counts.errors`; `ok` stays `true` on partial success (user decision).
 - Settings panel footer: the `Effects Finder 0.8.8 - by k0v3R` line under the frame is replaced by DocsViewer's release widget — an icon tag button at the bottom-right (version in its tooltip) that opens a popover with the author's GitHub profile and the Releases page; Escape and outside clicks close it. The popover keeps DocsViewer's geometry — it floats 5 px above the frame border, which now plays the divider's role. The manifest-reading version fallback died with the line (`CURRENT_VERSION` replaces it, listed in Version locations).
+- Settings panel footer: Refresh Effects and Clear Recent left the frame's bottom-right corner and became icon buttons (reload, trash) at the left of the footer; the release tag stays at the right.
+- Settings panel: a Quick Search, scale or position change whose `patchPrefs` failed is put back to its saved value, so no control shows a state the search window will not read.
 
 ### Fixed
 

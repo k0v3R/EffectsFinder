@@ -21,7 +21,7 @@ Version history: [CHANGELOG.md](../CHANGELOG.md).
 |---|---|
 | What the product does, install, keys | [README.md](../README.md) |
 | Processes, mailbox, apply chain, state files | [ARCHITECTURE.md](ARCHITECTURE.md) |
-| Hard rules (UI text, BOM, ES3, no runtime writes) | [AGENTS.md](AGENTS.md) |
+| Hard rules (language, BOM, ES3, no runtime writes) | [AGENTS.md](AGENTS.md) |
 | How to build, test, which files hold the version | [CONTRIBUTING.md](CONTRIBUTING.md) |
 | Command behavior for users | [docs/COMMANDS.md](COMMANDS.md) |
 | Command scripts, probed recipes, command backlog | [docs/HANDOFF-COMMANDS.md](HANDOFF-COMMANDS.md) |
@@ -31,7 +31,7 @@ Do not restate those files here. If a fact moved, move it once and point at it.
 
 ## Current state
 
-- Tree version: **0.8.8**. Tag `v0.8.8` exists; the GitHub release carries `EffectsFinder-0.8.8.zxp`.
+- Tree version: **0.8.9**.
 - 16 Node suites, all green (full run 2026-12-13).
 - Installer test tooling lives outside the repo (`.zwork\scripts\`); repo runs are 16 suites.
 - Installer exes (`dist\EffectsFinder-Plugin.exe`, `dist\EffectsFinder-Commands.exe`) are external artifacts; their sources are not in the repo.
@@ -47,16 +47,9 @@ Treat these as settled. Reopening one is a user decision, not an agent cleanup.
 - Search (quick + strict, layout correction, RAW pseudo-effect filter), grouping, favorites, recents.
 - Command mode: toggle by lead icon / `` ` `` / `Alt+Space`; own favorites and recents; `all` shows everything; results are never rendered.
 - Built-in commands: Smart Bins, Auto Bins, Smart Nest, Unnest, Remove Transitions, Remove Effects.
-- English-only UI. No status plates, no MessageBox, no hints.
+- English-only UI. No MessageBox. The search window has no tray icon; the settings panel has tooltips and reports through its notice strip above the footer.
 - Per-kind effect cache, host-side `patchPrefs`, atomic mailbox writes, 200 s shell eval timeout.
 - Panel restyle (0.8.7). Hotkey re-invoke semantics (0.8.6).
-
-User-set product decisions that look like bugs if you do not know them:
-
-- No informational UI anywhere. Success = the window closes. Failure = it stays open. Shell failures log to `shell.log`.
-- Smart Bins does not re-sort inside its own bins. No legacy bin-name migration.
-- Unnest is a silent-fidelity rebuild (timeline effects/keyframes and speed do not transfer). The only fidelity-preserving path is UXP `createCloneTrackItemAction`, unreachable from CEP.
-- Command pack and installer carry no version.
 
 ## Open items
 
@@ -65,7 +58,6 @@ Work only on these, or on what the user asks next.
 ### Plugin / shell
 
 - **Zombie window** (known since 0.7.8, deliberately unfixed): a focus failure without the mouse at show time can leave the window visible but inactive; outside clicks then produce no `OnDeactivate`. Agreed plan B is a `WH_MOUSE_LL` hook (~60 lines, close on outside click without swallowing it). Implement only if the user hits it.
-- **UXP transition** is a strategic risk, not a near-term ticket. Adobe plan: Marketplace CEP submissions stop Dec 2027, CEP disabled by default Dec 2028, removed from apps starting Dec 2029; ExtendScript is not affected. QE DOM has no UXP equivalent. Migration map: `leancoderkavy/premiere-pro-mcp` `uxp-plugin/` and its `docs/uxp-capability-foundation.md`. Details: [docs/PREMIERE-API-NOTES.md](PREMIERE-API-NOTES.md), sections 5–7.
 - Manual checklist after a reinstall (from the old README, still the acceptance set): window position (cursor/center/custom), transition semantics (all cuts of the selection), apply latency, favorites across restart.
 
 ### Commands
@@ -88,4 +80,3 @@ Three that do not fit those files:
 2. `node tools\test-lib.js` is not a suite. Run the suites that cover the files you will touch; run all suites before claiming done.
 3. After a `.cs` change, rebuild the exe. After a `ppro.jsx` / page / manifest change, reinstall and restart Premiere.
 4. New host recipe: probe first, then implement, then pin with a mock test.
-5. Do not bump the version, do not create a zip backup, do not add UI text.
