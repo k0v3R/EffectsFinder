@@ -16,6 +16,7 @@ Applied to `AppVersion`, manifest versions and `?v=089`, `ppro.jsx`, `panel.html
 
 ### Removed
 
+- `build-zxp.ps1`: the signing password is the script default again (`effectsfinder-2026`), as in DocsViewer and NotesMaker; the `EF_CERT_PASSWORD` indirection is gone.
 - Contributor rule "No informational UI (hints, toasts, status plates) without an explicit ask" (`CODE_OF_CONDUCT.md`) and its echoes in the README, `HANDOFF.md` and a `main.js` comment — the settings panel now ships tooltips and a notice strip.
 
 - Close Gaps command (and its mock suite) — removed from the repo, the installed extension, and the user folder. The external commands-pack exe still embeds it until its next rebuild.

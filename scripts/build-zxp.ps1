@@ -5,16 +5,8 @@
 
 param(
     [string]$Version = '0.8.9',
-    [string]$CertPassword
+    [string]$CertPassword = 'effectsfinder-2026'
 )
-
-# The password is not kept in the repository: pass it with -CertPassword
-# or the EF_CERT_PASSWORD environment variable. (2026-12-06: removed the
-# hardcoded default before the first remote push.)
-if (-not $CertPassword) { $CertPassword = $env:EF_CERT_PASSWORD }
-if (-not $CertPassword) {
-    throw 'Certificate password is not set: use -CertPassword or the EF_CERT_PASSWORD environment variable.'
-}
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
