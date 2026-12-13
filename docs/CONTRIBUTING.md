@@ -113,7 +113,7 @@ Change all of them together, and only when the user asked for a bump:
 | `hotkey/EffectsFinderShell.cs` | `AppVersion` (also the shell page `?v=`) |
 | `com.effectsfinder/CSXS/manifest.xml` | `ExtensionBundleVersion`, both `Version`, both `MainPath ?v=NNN` |
 | `index.html`, `panel.html`, `launcher/index.html` | `?v=NNN` on every css/js sub-resource |
-| `com.effectsfinder/panel.html` | `versionLine` fallback |
+| `com.effectsfinder/panel.html` | `CURRENT_VERSION` (Releases button tooltip) |
 | `com.effectsfinder/jsx/ppro.jsx` | `version` in `$._EFF_` |
 | `package.json` | `version` (metadata only; nothing in CI or the product reads it) |
 

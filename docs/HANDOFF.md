@@ -32,7 +32,7 @@ Do not restate those files here. If a fact moved, move it once and point at it.
 ## Current state
 
 - Tree version: **0.8.8**. Tag `v0.8.8` exists; the GitHub release carries `EffectsFinder-0.8.8.zxp`.
-- 16 Node suites, all green (full run 2026-12-06).
+- 16 Node suites, all green (full run 2026-12-13).
 - Installer test tooling lives outside the repo (`.zwork\scripts\`); repo runs are 16 suites.
 - Installer exes (`dist\EffectsFinder-Plugin.exe`, `dist\EffectsFinder-Commands.exe`) are external artifacts; their sources are not in the repo.
 - Premiere Pro 26.2.2 is installed on the development machine. Live probes go through the mailbox or `tools/mcp-server.js`.

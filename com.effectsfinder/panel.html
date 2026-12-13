@@ -24,8 +24,9 @@
     background: var(--bg);
     color: var(--text);
     font: 12px/1.4 "Segoe UI", -apple-system, "Helvetica Neue", Arial, sans-serif;
-    padding: 8px 10px 10px;
-    display: flex; /* column: the version line sticks to the panel bottom */
+    padding: 8px 10px 5px;
+    position: relative; /* anchors the release popover, like Docs Viewer's #app */
+    display: flex; /* column: the footer tag button sticks to the panel bottom */
     flex-direction: column;
     min-height: 100vh;
     user-select: none;
@@ -35,7 +36,7 @@
     border: 1px solid #0e0e0e; /* dark subtle outline, like the mockup */
     border-radius: 3px;
     padding: 6px 12px 10px;
-    margin-bottom: 12px;
+    margin-bottom: 5px; /* footer sits 5px below the frame border — Docs Viewer's divider offset */
     flex: 1; /* fill the panel height: empty space inside below the buttons */
     display: flex; /* column: actions can stick to the bottom-right corner */
     flex-direction: column;
@@ -152,9 +153,77 @@
     top: 4px;
     color: #b4b4b4;
   }
-  .set-version { color: #6a6a6a; font-size: 11.5px; padding: 0 2px; }
-  .set-version a { color: #8a8a8a; text-decoration: none; cursor: pointer; }
-  .set-version a:hover { color: #cfcfcf; text-decoration: underline; }
+  /* Utility: element fully hidden (Docs Viewer's popovers toggle it). */
+  .hidden { display: none !important; }
+
+  /* Footer strip: Docs Viewer's release tag button — icon-only, right edge.
+     Same 5px offsets: frame border above (its divider), panel bottom below. */
+  .set-footer { display: flex; justify-content: flex-end; }
+  .tag-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 24px;
+    padding: 0;
+    color: #d6d6d6;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 3px;
+    outline: none;
+    cursor: pointer;
+  }
+  .tag-btn:hover { background: rgba(255, 255, 255, 0.08); }
+  .tag-btn:active { background: var(--accent); color: #ffffff; }
+  .tag-btn:focus { outline: none; border-color: var(--accent); }
+  .tag-btn.active { background: rgba(255, 255, 255, 0.10); }
+  .tag-btn svg { width: 15px; height: 15px; }
+
+  /* The release popover: Docs Viewer's #release-pop — same padding, radius
+     and shadow; right edge aligned with the tag button like the original.
+     bottom: 40px keeps the popover 5px above the frame border (= the gap
+     between the original popover and its toolbar divider). */
+  #release-pop {
+    position: absolute;
+    right: 10px;
+    bottom: 40px;
+    z-index: 10;
+    min-width: 172px;
+    padding: 8px 10px 10px;
+    background: var(--bg);
+    border: 1px solid #0e0e0e;
+    border-radius: 4px;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+  }
+  .pop-label {
+    margin: 4px 0 5px;
+    color: var(--dim);
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+  }
+  /* Release-popover links: two buttons side by side, each filling its half. */
+  .pop-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    align-items: center;
+  }
+  /* Docs Viewer's seg-btn: transparent on the popover, quiet gray border. */
+  .seg-btn {
+    width: 100%;
+    height: 24px;
+    padding: 0 10px;
+    background: transparent;
+    border: 1px solid #303030;
+    border-radius: 3px;
+    color: #d6d6d6;
+    font: inherit;
+    font-size: 11px;
+    outline: none;
+    cursor: pointer;
+  }
+  .seg-btn:hover { background: rgba(255, 255, 255, 0.08); }
 </style>
 </head>
 <!-- oncontextmenu: no default browser menu (Back/Forward/View Source), per the
@@ -213,9 +282,22 @@
     </div>
   </div>
 
-  <div class="set-version">
-    <span id="versionLine">Effects Finder</span> -
-    <a id="authorLink">by k0v3R</a>
+  <div class="set-footer">
+    <button id="btn-release" class="tag-btn" type="button" title="Effects Finder"
+            aria-label="Effects Finder releases">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41 11 3H4v7l9.59 9.59a2 2 0 0 0 2.82 0l4.18-4.18a2 2 0 0 0 0-2.82z"/><circle cx="7.5" cy="7.5" r="1" fill="currentColor" stroke="none"/></svg>
+    </button>
+  </div>
+
+  <!-- Release / about popover — Docs Viewer's #release-pop: label + two links. -->
+  <div id="release-pop" class="hidden" role="dialog" aria-label="About Effects Finder">
+    <div class="pop-label">Effects Finder</div>
+    <div class="pop-row">
+      <button id="authorLink" class="seg-btn" type="button" title="github.com/k0v3R"
+              aria-label="k0v3R on GitHub">k0v3R</button>
+      <button id="releasesLink" class="seg-btn" type="button" title="Effects Finder releases"
+              aria-label="Effects Finder releases">Releases</button>
+    </div>
   </div>
 
 <script src="js/bridge.js?v=088"></script>
@@ -435,7 +517,7 @@
 
   function onKey(e) {
     if (!state.captureTarget) {
-      if (e.key === 'Escape') closeDropdowns();
+      if (e.key === 'Escape') { closeDropdowns(); toggleReleasePop(false); }
       return;
     }
     var n = state.captureTarget;
@@ -469,10 +551,16 @@
     });
   }
 
-  /* ---------- author ---------- */
+  /* ---------- release tag & popover (Docs Viewer transplant) ---------- */
 
-  function openAuthorLink() {
-    var url = 'https://github.com/k0v3R';
+  var AUTHOR_URL = 'https://github.com/k0v3R';
+  var RELEASES_URL = 'https://github.com/k0v3R/EffectsFinder/releases';
+
+  /* Footer tooltip: keep in sync with the manifest bundle version —
+     docs/CONTRIBUTING.md (Version locations) lists it. */
+  var CURRENT_VERSION = '0.8.8';
+
+  function openExternalUrl(url) {
     /* The standard CEP API lives on cep.util — on window.cep itself the method
        does not exist. That dead check used to fall through to
        createProcess('explorer.exe', …), which cannot launch system executables
@@ -487,6 +575,14 @@
     } catch (e) { /* ignore */ }
     /* Last resort — usually blocked in CEP. */
     try { window.open(url, '_blank'); } catch (e2) { /* ignore */ }
+  }
+
+  /* toggleReleasePop twin (Docs Viewer main.js): show/hide the popover and
+     mirror its state on the tag button. */
+  function toggleReleasePop(show) {
+    var on = (typeof show === 'boolean') ? show : els.releasePop.classList.contains('hidden');
+    els.releasePop.classList.toggle('hidden', !on);
+    els.releaseBtn.classList.toggle('active', on);
   }
 
   /* ---------- init ---------- */
@@ -508,38 +604,28 @@
     els.posList = document.getElementById('posList');
     els.refreshEffectsBtn = document.getElementById('refreshEffectsBtn');
     els.clearRecentsBtn = document.getElementById('clearRecentsBtn');
-    els.versionLine = document.getElementById('versionLine');
-
-    var manifestVersion = '';
-    /* Preferred: cep.fs.readFile of the manifest (no sync-XHR quirks).
-       Fallback: the old sync XHR (also covers demo mode via status 0). */
-    try {
-      var extDir = EFBridge.cepSystemPath('extension');
-      if (extDir && window.cep && window.cep.fs) {
-        var manifestText = window.cep.fs.readFile(extDir.replace(/\\/g, '/') + '/CSXS/manifest.xml');
-        if (manifestText && manifestText.err === 0 && manifestText.data) {
-          var mm = /ExtensionBundleVersion="([^"]+)"/.exec(manifestText.data);
-          if (mm) manifestVersion = mm[1];
-        }
-      }
-    } catch (eFs) { manifestVersion = ''; }
-    if (!manifestVersion) {
-      try {
-        var xhr = new XMLHttpRequest();
-        xhr.open('GET', 'CSXS/manifest.xml', false);
-        xhr.send(null);
-        if (xhr.status === 0 || xhr.status === 200) {
-          var m = /ExtensionBundleVersion="([^"]+)"/.exec(xhr.responseText);
-          if (m) manifestVersion = m[1];
-        }
-      } catch (e) { manifestVersion = ''; }
-    }
+    els.authorLink = document.getElementById('authorLink');
+    els.releasesLink = document.getElementById('releasesLink');
+    els.releaseBtn = document.getElementById('btn-release');
+    els.releasePop = document.getElementById('release-pop');
 
     state.mock = !window.__adobe_cep__;
     EFBridge.mock = state.mock;
-    document.getElementById('authorLink').textContent = 'by k0v3R';
-    els.versionLine.textContent = 'Effects Finder ' + (manifestVersion || '0.8.8') + (state.mock ? ' (demo)' : '');
-    document.getElementById('authorLink').addEventListener('click', openAuthorLink);
+    els.authorLink.addEventListener('click', function () {
+      openExternalUrl(AUTHOR_URL);
+      els.authorLink.blur();
+    });
+    els.releasesLink.addEventListener('click', function () {
+      openExternalUrl(RELEASES_URL);
+      els.releasesLink.blur();
+    });
+    /* No blur here (unlike the panel's own buttons): Docs Viewer keeps the
+       tag button focused while its popover is open — the focus border is
+       part of its open-state look. */
+    els.releaseBtn.addEventListener('click', function () {
+      toggleReleasePop();
+    });
+    els.releaseBtn.title = 'Effects Finder v' + CURRENT_VERSION;
 
     document.addEventListener('keydown', onKey);
 
@@ -606,12 +692,17 @@
     }
 
     /* Click outside a dropdown closes it; outside the hotkey fields it also
-       cancels a running capture, so no pressed border sticks. */
+       cancels a running capture, so no pressed border sticks. The release
+       popover closes on any outside click (Docs Viewer twin). */
     document.addEventListener('click', function (e) {
       var inside = e.target && e.target.closest ? e.target.closest('.dd') : null;
       if (!inside) closeDropdowns();
       var id = e.target && e.target.id;
       if (id !== 'hotkeyField' && id !== 'hotkeyField2') cancelCapture();
+      if (!els.releasePop.classList.contains('hidden') &&
+          !els.releasePop.contains(e.target) && !els.releaseBtn.contains(e.target)) {
+        toggleReleasePop(false);
+      }
     });
 
     if (els.refreshEffectsBtn) {

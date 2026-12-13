@@ -17,6 +17,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Dates a
 
 - Smart Bins: default nested-sequence names now also match the documented de/fr/es localizations; unverifiable strings (ja, the localized MGT inbox name) stay out deliberately. The dead `'pop'` SFX entry removed (shadowed by the music step).
 - Unnest: instances are grouped by `getLinkedItems` membership (the old `nodeId|start|end` key merged same-span instances on different tracks and silently dropped one); the primary half's track is the selection's track; the counterpart half resolves through `parentTrackIndex`; the nest Sequence resolves through a one-time `nodeId` map. The report carries `counts.errors`; `ok` stays `true` on partial success (user decision).
+- Settings panel footer: the `Effects Finder 0.8.8 - by k0v3R` line under the frame is replaced by DocsViewer's release widget — an icon tag button at the bottom-right (version in its tooltip) that opens a popover with the author's GitHub profile and the Releases page; Escape and outside clicks close it. The popover keeps DocsViewer's geometry — it floats 5 px above the frame border, which now plays the divider's role. The manifest-reading version fallback died with the line (`CURRENT_VERSION` replaces it, listed in Version locations).
 
 ### Fixed
 

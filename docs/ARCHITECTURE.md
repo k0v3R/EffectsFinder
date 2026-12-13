@@ -159,7 +159,7 @@ Nothing is written into the extension folder at runtime. Premiere 26.x verifies 
 
 ## Versioning and cache-busters
 
-Version lives in `EffectsFinderShell.cs` (`AppVersion`), `CSXS/manifest.xml` (`ExtensionBundleVersion`, both `Version` attributes, both `MainPath ?v=NNN`), `panel.html` (`versionLine` fallback), `ppro.jsx` (`version`). Sub-resources in `index.html`, `panel.html`, `launcher/index.html` carry `?v=NNN` on every css/js URL.
+Version lives in `EffectsFinderShell.cs` (`AppVersion`), `CSXS/manifest.xml` (`ExtensionBundleVersion`, both `Version` attributes, both `MainPath ?v=NNN`), `panel.html` (`CURRENT_VERSION`, footer-tag tooltip), `ppro.jsx` (`version`). Sub-resources in `index.html`, `panel.html`, `launcher/index.html` carry `?v=NNN` on every css/js URL.
 
 `NNN` is the version without dots (`0.8.7` → `087`). A page change within the same version does not touch `?v=`; caches are cleared with Premiere closed instead.
 
